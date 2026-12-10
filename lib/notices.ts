@@ -161,6 +161,16 @@ export function noticeActionsFor(status: NoticeStatus): { kind: NoticeActionKind
   return [{ kind: "revert", label: "Revertir pago" }];
 }
 
+export type NoticeDialogKind = "pay" | "detail" | "notify";
+
+// Key de un modal de la vista de avisos. Los modales son hermanos dentro del
+// mismo contenedor, así que cada key lleva el prefijo de su modal: si el pago y
+// el detalle del mismo aviso usaran solo el id, React perdería uno de los dos y
+// el modal de pago quedaba en el DOM, trabado en "Registrando...".
+export function noticeDialogKey(kind: NoticeDialogKind, notices: Pick<Notice, "id">[] | null): string {
+  return notices ? `${kind}:${notices.map((notice) => notice.id).join("|")}` : `${kind}-dialog`;
+}
+
 // Avisos que todavía hay que contactar: el botón principal del detalle solo
 // aparece mientras quede alguno.
 export function pendingNotices(notices: Notice[]): Notice[] {
