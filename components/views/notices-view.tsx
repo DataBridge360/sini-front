@@ -25,6 +25,7 @@ import {
   isNoticeInWindow,
   matchesNoticeFilters,
   noticeActionsFor,
+  noticeDialogKey,
   noticeContactOf,
   noticeStatusPill,
   pendingNotices,
@@ -406,7 +407,7 @@ export function NoticesView({
       </div>
 
       <PaymentDialog
-        key={payNoticeTarget?.id ?? "pay-dialog"}
+        key={noticeDialogKey("pay", payNoticeTarget ? [payNoticeTarget] : null)}
         notice={payHandledMessage ? null : payFresh ?? payNoticeTarget}
         notifiesFirst={payNotifiesFirst}
         isPaying={Boolean(
@@ -433,7 +434,7 @@ export function NoticesView({
       <HandledNoticeDialog title="Mover aviso" message={dropMessage} onClose={() => setDropMessage(null)} />
 
       <NoticeDetailModal
-        key={detailNotices ? detailNotices.map((notice) => notice.id).join("|") : "detail-modal"}
+        key={noticeDialogKey("detail", detailNotices)}
         notices={freshDetailNotices}
         noteApi={noteApi}
         now={now}
@@ -454,7 +455,7 @@ export function NoticesView({
 
       {/* Confirmación de "avisado" con mensaje sugerido listo para copiar */}
       <NotifyDialog
-        key={notifyTarget ? notifyTarget.map((notice) => notice.id).join("|") : "notify-dialog"}
+        key={noticeDialogKey("notify", notifyTarget)}
         notices={notifyTarget && notifyPending.length > 0 ? notifyPending : null}
         handledMessages={notifyHandled}
         senderName={noteApi.currentUserName}
