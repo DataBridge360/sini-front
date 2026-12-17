@@ -45,6 +45,9 @@ const apiSecurityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // exceljs se carga en runtime desde node_modules: unzipper (dependencia suya)
+  // tiene un require opcional de @aws-sdk/client-s3 que el bundler no resuelve.
+  serverExternalPackages: ["exceljs"],
   async headers() {
     // Next aplica todas las reglas que matchean y, si una key se repite, gana la
     // última: las de API van después de la base para conservar su CSP estricto y
