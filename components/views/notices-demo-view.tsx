@@ -159,7 +159,7 @@ export function NoticesDemoView() {
       <div className="sp-demo-banner" role="note">
         <FlaskConical size={15} aria-hidden="true" />
         <span>
-          Abrí un aviso y cambiá de diseño con <strong>Diseño A / B / C</strong>, arriba a la derecha del detalle.
+          Abrí un aviso y cambiá de diseño con <strong>Diseño D / E / F</strong>, arriba a la derecha del detalle.
           Martina tiene dos pólizas de La Perseverancia, Jorge una sola, Raúl una que La Perseverancia no encuentra y
           Sofía es de otra compañía.
         </span>

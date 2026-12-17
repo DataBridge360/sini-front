@@ -28,7 +28,8 @@ export function Modal({
   title: string;
   isOpen: boolean;
   onClose: () => void;
-  size?: "md" | "wide" | "lg";
+  /** "sheet": panel a la derecha, de alto completo. */
+  size?: "md" | "wide" | "lg" | "sheet";
   headerSlot?: ReactNode;
   bodyClassName?: string;
   /** Escape cierra el modal (solo el de arriba si hay varios apilados). */
@@ -128,7 +129,9 @@ export function Modal({
   return (
     <div
       ref={backdropRef}
-      className="sp-modal-backdrop fixed inset-0 z-50 grid min-h-dvh place-items-center overflow-hidden bg-slate-950/45 p-6 max-[520px]:p-3"
+      className={`sp-modal-backdrop fixed inset-0 z-50 grid min-h-dvh overflow-hidden bg-slate-950/45 ${
+        size === "sheet" ? "sp-modal-backdrop-sheet justify-items-end p-0" : "place-items-center p-6 max-[520px]:p-3"
+      }`}
       role="presentation"
       onMouseDown={onClose}
     >
@@ -136,7 +139,9 @@ export function Modal({
         ref={dialogRef}
         tabIndex={-1}
         className={`sp-modal m-0 outline-none flex w-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl ${
-          size === "lg"
+          size === "sheet"
+            ? "sp-modal-sheet h-dvh max-h-dvh max-w-[600px] rounded-none border-y-0 border-r-0"
+            : size === "lg"
             ? "sp-modal-lg max-h-[min(920px,calc(100dvh-48px))] max-w-6xl"
             : size === "wide"
               ? "sp-modal-wide max-h-[min(860px,calc(100dvh-48px))] max-w-4xl max-[520px]:max-h-[calc(100dvh-24px)]"

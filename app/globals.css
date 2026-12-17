@@ -10181,7 +10181,7 @@ a.sp-client-field-value:hover {
   outline-offset: 2px;
 }
 
-/* Selector temporal de diseño del detalle (A/B/C). */
+/* Selector temporal de diseño del detalle (D/E/F). */
 .sp-variant-switch {
   display: inline-flex;
   flex-shrink: 0;
@@ -10220,70 +10220,516 @@ a.sp-client-field-value:hover {
   color: var(--org-on-primary);
 }
 
-/* Variante B: los pasos de avisar en un solo bloque arriba. */
-.sp-notice-steps {
+/* ---------- Detalle del aviso: piezas comunes de los diseños D/E/F ---------- */
+
+/* El cuerpo del modal se parte en contenido con scroll y una barra fija abajo,
+   así los botones siempre quedan a la vista sin bajar. */
+.sp-detail-shell {
   display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px;
-  border-radius: 14px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  overflow: hidden;
 }
 
-.sp-notice-steps > .rounded-xl {
+.sp-detail-scroll {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding: 18px 20px;
+}
+
+.sp-detail-footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid #e2e8f0;
   background: #ffffff;
 }
 
-.sp-notice-steps-actions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+.sp-detail-footer.is-panel {
+  padding: 12px 16px;
+  background: transparent;
+}
+
+.sp-detail-footer-question {
+  flex: 1 1 200px;
+  margin: 0;
+  color: #0f172a;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.sp-detail-panel-title {
+  margin: 0;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.sp-contact-strip {
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
-.sp-notice-step-button {
-  min-height: 48px;
-  font-size: 15px;
-}
-
-/* Variante C: dos columnas en escritorio, una sola en mobile. */
-.sp-notice-columns {
-  display: grid;
-  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-
-.sp-notice-columns-side {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.sp-notice-columns-main {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.sp-notice-columns-actions {
-  display: flex;
-  flex-direction: column;
+.sp-contact-chip {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
   gap: 8px;
-  padding-top: 12px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+/* Una póliza en pocas líneas, con sus acciones a la derecha. */
+.sp-policy-row {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sp-policy-row.is-active {
+  border-color: color-mix(in srgb, var(--org-primary) 45%, #ffffff);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--org-primary) 10%, transparent);
+}
+
+.sp-policy-row-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px 10px;
+}
+
+.sp-policy-row-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.sp-row-action {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sp-row-action.is-pay {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.sp-row-action.is-pay:hover {
+  background: #d1fae5;
+}
+
+.sp-row-action.is-revert {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.sp-row-action.is-revert:hover {
+  background: #e2e8f0;
+}
+
+.sp-row-action.is-active {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.sp-row-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.sp-renew-policy.is-compact {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.sp-renew-policy.is-active {
+  border-color: var(--org-primary);
+  color: var(--org-primary);
+}
+
+.sp-policy-row-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 6px 14px 10px;
   border-top: 1px solid #f1f5f9;
 }
 
-@media (max-width: 760px) {
-  .sp-notice-columns {
-    grid-template-columns: minmax(0, 1fr);
+.sp-policy-row-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  color: var(--org-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.sp-policy-row-link:hover {
+  opacity: 0.75;
+}
+
+.sp-policy-row-foot .mt-1\.5 {
+  margin-top: 6px;
+}
+
+/* Tarea abierta dentro del detalle (pago, renovar, volver atrás). */
+.sp-task-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 14px 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  animation: sp-label-in 200ms ease-out;
+}
+
+.sp-detail-panel-body .sp-task-card {
+  margin: 0;
+  background: #ffffff;
+}
+
+.sp-task-card-title {
+  margin: 0;
+  color: #0f172a;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.sp-task-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.sp-task-input {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 14px;
+  outline: none;
+}
+
+.sp-task-input:focus {
+  border-color: var(--org-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--org-primary) 15%, transparent);
+}
+
+.sp-month-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sp-month-chip {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.sp-month-chip:hover {
+  border-color: #cbd5e1;
+}
+
+.sp-month-chip.is-selected {
+  border-color: #059669;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.sp-warning-action {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.sp-warning-action:hover {
+  background: #b45309;
+}
+
+.sp-warning-action:disabled {
+  opacity: 0.6;
+}
+
+/* Mensaje paso a paso: un link por póliza y al final el mensaje. */
+.sp-wizard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sp-wizard-step {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sp-wizard-step-number {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sp-wizard-step.is-current {
+  background: color-mix(in srgb, var(--org-primary) 12%, #ffffff);
+  color: var(--org-primary);
+}
+
+.sp-wizard-step.is-done {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.sp-message-ready {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.sp-copy-message.is-primary {
+  min-height: 40px;
+  padding: 0 16px;
+  border-color: var(--org-primary);
+  background: var(--org-primary);
+  color: var(--org-on-primary);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.sp-copy-message.is-primary:hover {
+  filter: brightness(0.95);
+}
+
+/* Diseño E: datos a la izquierda, panel de trabajo a la derecha. */
+.sp-detail-split {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  overflow: hidden;
+}
+
+.sp-detail-split-main {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding: 18px 20px;
+}
+
+.sp-detail-split-panel {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  border-left: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.sp-detail-split-panel > .sp-detail-panel-title {
+  padding: 18px 16px 0;
+}
+
+.sp-detail-panel-body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding: 12px 16px;
+}
+
+.sp-detail-preview {
+  max-height: 340px;
+  overflow-y: auto;
+  border-radius: 12px;
+}
+
+/* Diseño F: panel lateral con pestañas por póliza. */
+.sp-modal-backdrop.sp-modal-backdrop-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: stretch end;
+  padding: 0;
+}
+
+.sp-modal.sp-modal-sheet {
+  width: 100%;
+  max-width: 600px;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  border-radius: 0;
+  animation: sp-sheet-in 220ms ease-out;
+}
+
+@keyframes sp-sheet-in {
+  from {
+    opacity: 0.6;
+    transform: translateX(32px);
   }
 
-  .sp-notice-columns-side {
-    position: static;
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.sp-policy-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.sp-policy-tab {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.sp-policy-tab.is-active {
+  border-color: var(--org-primary);
+  background: color-mix(in srgb, var(--org-primary) 8%, #ffffff);
+  color: var(--org-primary);
+}
+
+.sp-policy-tab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #f59e0b;
+}
+
+.sp-policy-tab-dot.is-avisado {
+  background: #4d8eff;
+}
+
+.sp-policy-tab-dot.is-pagado {
+  background: #22c55e;
+}
+
+@media (max-width: 760px) {
+  .sp-detail-split {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .sp-detail-split-main,
+  .sp-detail-panel-body {
+    overflow: visible;
+  }
+
+  .sp-detail-split-panel {
+    border-top: 1px solid #e2e8f0;
+    border-left: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .sp-modal.sp-modal-sheet {
+    max-width: none;
+  }
+
+  .sp-policy-row-top {
+    flex-direction: column;
+  }
+
+  .sp-policy-row-actions {
+    width: 100%;
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+
+  .sp-detail-footer > .sp-primary-action,
+  .sp-detail-footer > .sp-generate-message {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-modal.sp-modal-sheet,
+  .sp-task-card {
+    animation: none;
   }
 }
 

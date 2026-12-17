@@ -4,7 +4,6 @@ import {
   Bell,
   Check,
   CheckCircle,
-  FileText,
   Layers,
   Loader2,
   RotateCcw,
@@ -25,8 +24,6 @@ import {
   noticeActionsFor,
   noticeDialogKey,
   noticeContactOf,
-  noticeStatusPill,
-  pendingNotices,
   recentHandlingByOther,
   resolveNoticeDrop,
   type NoticeActionKind,
@@ -35,7 +32,6 @@ import {
   type NoticeStatus,
   type NoticeView
 } from "@/lib/notices";
-import { previousNumbersLabel } from "@/lib/policy-numbers";
 import { useRecentHandlingClock } from "@/lib/use-recent-handling-clock";
 import { BRANCHES, type NoticeNoteApi } from "@/lib/shell-types";
 import {
@@ -44,11 +40,10 @@ import {
   DueChip,
   NOTICE_COLUMNS,
   NoticeHandledLine,
-  NoticeNotes,
   RecentHandlingBanner
 } from "@/components/notices/shared";
 import { DraggableNotice, NoticeBoardDnd, NoticeDropColumn } from "@/components/notices/notice-dnd";
-import { PolicyNumberField, RenewPolicyDialog } from "@/components/notices/policy-renew";
+import { NoticeDetailModal } from "@/components/notices/notice-detail";
 import {
   GenerateMessageButton,
   GeneratedMessagePanel,
@@ -448,10 +443,9 @@ export function NoticesView({
         markingNoticeId={markingNoticeId}
         payingNoticeId={payingNoticeId}
         revertingNoticeId={revertingNoticeId}
-        onRequestNotify={requestNotify}
-        onRequestNotifyAll={setNotifyTarget}
-        onRequestRevert={setRevertTarget}
-        onRequestPay={setPayNoticeTarget}
+        onNotified={onNotified}
+        onRevert={onRevert}
+        onPay={onPay}
         onClose={() => setDetailNotices(null)}
         onRenewPolicy={onRenewPolicy}
         onViewPolicy={(notice) => {
@@ -632,435 +626,6 @@ function NotifyDialog({
         </div>
       </div>
     </Modal>
-  );
-}
-
-// Variantes de diseño del detalle del aviso, para elegir una. El selector
-// A/B/C es temporal: cuando se elija una, se borran las otras y el selector.
-type DetailVariant = "a" | "b" | "c";
-const DETAIL_VARIANT_KEY = "sp-notice-detail-variant";
-const DETAIL_VARIANTS: { id: DetailVariant; label: string; hint: string }[] = [
-  { id: "a", label: "A", hint: "Ordenado: mismo orden de siempre, más limpio" },
-  { id: "b", label: "B", hint: "Pasos: copiar, generar y marcar arriba de todo" },
-  { id: "c", label: "C", hint: "Dos columnas: contacto y acciones a la izquierda" }
-];
-
-function readDetailVariant(): DetailVariant {
-  const stored = readView<string>(DETAIL_VARIANT_KEY, "a");
-  return stored === "b" || stored === "c" ? stored : "a";
-}
-
-function DetailVariantSwitch({
-  value,
-  onChange
-}: {
-  value: DetailVariant;
-  onChange: (value: DetailVariant) => void;
-}) {
-  return (
-    <span className="sp-variant-switch" role="radiogroup" aria-label="Diseño del detalle (prueba)">
-      <span className="sp-variant-switch-label" aria-hidden="true">Diseño</span>
-      {DETAIL_VARIANTS.map((variant) => (
-        <button
-          key={variant.id}
-          type="button"
-          role="radio"
-          aria-checked={value === variant.id}
-          title={variant.hint}
-          aria-label={`Diseño ${variant.label}: ${variant.hint}`}
-          className={value === variant.id ? "is-active" : undefined}
-          onClick={() => onChange(variant.id)}
-        >
-          {variant.label}
-        </button>
-      ))}
-    </span>
-  );
-}
-
-// Detalle de uno o varios avisos del mismo asegurado: contacto, una sección
-// por póliza con su estado y sus acciones, y el aviso masivo. El orden de esas
-// piezas depende de la variante elegida.
-function NoticeDetailModal({
-  notices,
-  noteApi,
-  common,
-  now,
-  markingNoticeId,
-  payingNoticeId,
-  revertingNoticeId,
-  onRequestNotify,
-  onRequestNotifyAll,
-  onRequestRevert,
-  onRequestPay,
-  onClose,
-  onViewPolicy,
-  onRenewPolicy
-}: {
-  notices: Notice[] | null;
-  noteApi: NoticeNoteApi;
-  common: ApiCommonOptions;
-  now: number;
-  markingNoticeId: string | null;
-  payingNoticeId: string | null;
-  revertingNoticeId: string | null;
-  onRequestNotify: (notice: Notice) => void;
-  onRequestNotifyAll: (notices: Notice[]) => void;
-  onRequestRevert: (notice: Notice) => void;
-  onRequestPay: (notice: Notice) => void;
-  onClose: () => void;
-  onViewPolicy: (notice: Notice) => void;
-  onRenewPolicy: (policyId: string, policyNumber: string) => Promise<unknown>;
-}) {
-  // Panel del mensaje: se abre con "Generar mensaje". Con La Perseverancia
-  // pregunta si va con link de pago y recién ahí se consultan las opciones.
-  const [messageMode, setMessageMode] = useState<MessageMode | null>(null);
-  const [variant, setVariant] = useState<DetailVariant>(readDetailVariant);
-  const first = notices?.[0];
-  if (!notices || !first) {
-    return <Modal title="Detalle del aviso" isOpen={false} onClose={onClose}><div /></Modal>;
-  }
-
-  const client = first.policies?.clients;
-  const contact = noticeContactOf(client);
-  const minDays = Math.min(...notices.map((notice) => getDaysUntilDue(notice.due_date)));
-  const showCopy = notices.some((notice) => notice.status !== "pagado");
-  const pending = pendingNotices(notices);
-  const currentUserId = noteApi.currentUserId || null;
-  const recent = notices.flatMap((notice) => {
-    const handling = recentHandlingByOther(notice, currentUserId, now);
-    return handling ? [{ notice, handling }] : [];
-  });
-  const title = notices.length > 1 ? `Detalle de ${notices.length} avisos` : "Detalle del aviso";
-
-  // El panel del mensaje (y sus links) se descarta cada vez que se cierra el detalle.
-  const handleClose = () => {
-    setMessageMode(null);
-    onClose();
-  };
-
-  const changeVariant = (next: DetailVariant) => {
-    setVariant(next);
-    writeView(DETAIL_VARIANT_KEY, next);
-  };
-
-  const header = (
-    <div className="min-w-0">
-      <h3 className="m-0 truncate text-xl font-bold text-slate-900">{client?.full_name ?? "Sin cliente"}</h3>
-      <p className="m-0 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <DueChip days={minDays} status={first.status} />
-        {notices.length > 1 ? (
-          <span className="inline-flex items-center gap-1 text-xs text-slate-600">
-            <Layers size={12} /> {notices.length} pólizas con vencimientos juntos
-          </span>
-        ) : (
-          <span className="text-xs text-slate-600">Vence el {formatDate(first.due_date)}</span>
-        )}
-      </p>
-    </div>
-  );
-
-  // Otra persona resolvió un aviso mientras este detalle estaba abierto
-  const banners = recent.map(({ notice, handling }) => (
-    <RecentHandlingBanner
-      key={notice.id}
-      handling={handling}
-      now={now}
-      policyNumber={notice.policies?.policy_number}
-      variant="modal"
-    />
-  ));
-
-  const contactBlock = contact ? <ContactBlock contact={contact} variant="modal" /> : null;
-  const note = <ClientNote note={client?.notes} />;
-
-  const policies = notices.map((notice) => (
-    <PolicyShowcase
-      key={notice.id}
-      notice={notice}
-      noteApi={noteApi}
-      now={now}
-      numberLayout={variant === "a" ? "row" : "header"}
-      isMarkingNotified={markingNoticeId === notice.id}
-      isPaying={payingNoticeId === notice.id}
-      isReverting={revertingNoticeId === notice.id}
-      onRequestNotify={onRequestNotify}
-      onRequestRevert={onRequestRevert}
-      onRequestPay={onRequestPay}
-      onViewPolicy={onViewPolicy}
-      onRenewPolicy={onRenewPolicy}
-    />
-  ));
-
-  const messagePanel =
-    showCopy && messageMode ? (
-      <GeneratedMessagePanel
-        notices={notices}
-        senderName={noteApi.currentUserName}
-        common={common}
-        mode={messageMode}
-        onModeChange={setMessageMode}
-        onClose={() => setMessageMode(null)}
-      />
-    ) : null;
-
-  const openMessage = () => setMessageMode(initialMessageMode(notices));
-  const generateButton = (className = "") =>
-    showCopy && !messageMode ? <GenerateMessageButton className={className} onClick={openMessage} /> : null;
-  const markButton = (className = "") =>
-    pending.length > 0 ? (
-      <button
-        type="button"
-        className={`sp-primary-action ${className}`.trim()}
-        onClick={() => onRequestNotifyAll(pending)}
-      >
-        <Bell size={14} />
-        {pending.length > 1 ? `Marcar avisados (${pending.length})` : "Marcar avisado"}
-      </button>
-    ) : null;
-  const closeButton = (
-    <button type="button" className="sp-secondary-action" onClick={handleClose}>
-      Cerrar
-    </button>
-  );
-
-  let body: React.ReactNode;
-  if (variant === "b") {
-    // B: el trabajo de avisar va primero, como pasos (copiar teléfono, generar
-    // mensaje, marcar avisado). Los datos de cada póliza quedan abajo.
-    const hasSteps = Boolean(contactBlock) || showCopy || pending.length > 0;
-    body = (
-      <div className="flex flex-col gap-4">
-        {header}
-        {banners}
-        {hasSteps ? (
-          <section className="sp-notice-steps" aria-label="Avisar al asegurado">
-            {contactBlock}
-            {generateButton() || markButton() ? (
-              <div className="sp-notice-steps-actions">
-                {generateButton("sp-notice-step-button")}
-                {markButton("sp-notice-step-button")}
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-        {messagePanel}
-        {note}
-        <h4 className="m-0 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-          {notices.length > 1 ? "Pólizas" : "Póliza"}
-        </h4>
-        {policies}
-        <div className="sp-notice-actions border-t border-slate-100 pt-3">{closeButton}</div>
-      </div>
-    );
-  } else if (variant === "c") {
-    // C: dos columnas. A la izquierda quién es, cómo contactarlo y qué hacer;
-    // a la derecha el mensaje y las pólizas. En mobile queda una sola columna.
-    body = (
-      <div className="sp-notice-columns">
-        <aside className="sp-notice-columns-side">
-          {header}
-          {contactBlock}
-          {note}
-          <div className="sp-notice-columns-actions">
-            {generateButton("w-full")}
-            {markButton("w-full")}
-            {closeButton}
-          </div>
-        </aside>
-        <div className="sp-notice-columns-main">
-          {banners}
-          {messagePanel}
-          {policies}
-        </div>
-      </div>
-    );
-  } else {
-    // A: el orden de siempre, con el número de póliza y sus acciones a la vista.
-    body = (
-      <div className="flex flex-col gap-4">
-        {header}
-        {banners}
-        {contactBlock}
-        {note}
-        {policies}
-        {messagePanel}
-        <div className="sp-notice-actions border-t border-slate-100 pt-3">
-          {closeButton}
-          <span className="sp-notice-actions-main">
-            {generateButton()}
-            {markButton()}
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <Modal
-      title={title}
-      isOpen
-      closeOnEscape
-      size={variant === "c" ? "wide" : "md"}
-      onClose={handleClose}
-      headerSlot={
-        <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
-          <h2 className="m-0 min-w-0 truncate text-lg font-semibold text-slate-950">{title}</h2>
-          <DetailVariantSwitch value={variant} onChange={changeVariant} />
-        </span>
-      }
-    >
-      {body}
-    </Modal>
-  );
-}
-
-// Sección de una póliza dentro del detalle: estado propio, número con copiar y
-// renovar a la vista, datos clave en columnas, quién la avisó o cobró, sus
-// acciones y las notas internas.
-function PolicyShowcase({
-  notice,
-  noteApi,
-  now,
-  numberLayout,
-  isMarkingNotified,
-  isPaying,
-  isReverting,
-  onRequestNotify,
-  onRequestRevert,
-  onRequestPay,
-  onViewPolicy,
-  onRenewPolicy
-}: {
-  notice: Notice;
-  noteApi: NoticeNoteApi;
-  now: number;
-  numberLayout: "row" | "header";
-  isMarkingNotified: boolean;
-  isPaying: boolean;
-  isReverting: boolean;
-  onRequestNotify: (notice: Notice) => void;
-  onRequestRevert: (notice: Notice) => void;
-  onRequestPay: (notice: Notice) => void;
-  onViewPolicy: (notice: Notice) => void;
-  onRenewPolicy: (policyId: string, policyNumber: string) => Promise<unknown>;
-}) {
-  const [isRenewing, setIsRenewing] = useState(false);
-  const company = notice.policies?.insurance_companies;
-  const policy = notice.policies;
-  const previousLabel = previousNumbersLabel(policy);
-  const currentUserId = noteApi.currentUserId || null;
-  // Una póliza pagada conserva quién la avisó antes de cobrarla.
-  const notifiedLine =
-    notice.status === "pagado" ? describeNoticeHandlingLine({ ...notice, status: "avisado" }, currentUserId, now) : null;
-  const hasOwnActions = noticeActionsFor(notice.status).some(({ kind }) => !MODAL_OMITTED_ACTIONS.includes(kind));
-  const canRenew = Boolean(policy?.id && policy.policy_number);
-  const statusPill = (
-    <span className={noticeStatusPill(notice.status)}>
-      {notice.status === "avisar" ? "Por avisar" : notice.status === "avisado" ? "Avisado" : "Pagado"}
-    </span>
-  );
-
-  return (
-    <div className="rounded-xl border border-slate-200">
-      {numberLayout === "header" && canRenew && policy ? (
-        // El número es el título de la tarjeta, con copiar y renovar al lado.
-        <div className="flex flex-col gap-1 border-b border-slate-100 py-3 pl-4 pr-3">
-          <PolicyNumberField
-            policyNumber={policy.policy_number}
-            layout="header"
-            trailing={statusPill}
-            onRenew={() => setIsRenewing(true)}
-          />
-          <span className="block truncate text-xs text-slate-600">
-            {company?.name ?? "Sin compañía"} · {policy.branch ?? "Rama"}
-          </span>
-          {previousLabel ? <span className="block truncate text-[11px] text-slate-500">{previousLabel}</span> : null}
-        </div>
-      ) : (
-        <>
-          <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
-            <span className="min-w-0">
-              <span className="block truncate text-[15px] font-semibold text-slate-900">
-                {company?.name ?? "Sin compañía"}
-              </span>
-              <span className="block text-xs text-slate-600">{policy?.branch ?? "Rama"}</span>
-            </span>
-            <span className="shrink-0">{statusPill}</span>
-          </div>
-          {canRenew && policy ? (
-            <div className="flex flex-col gap-1 border-b border-slate-100 py-3 pl-4 pr-3">
-              <PolicyNumberField
-                policyNumber={policy.policy_number}
-                layout="row"
-                onRenew={() => setIsRenewing(true)}
-              />
-              {previousLabel ? <span className="block truncate text-[11px] text-slate-500">{previousLabel}</span> : null}
-            </div>
-          ) : null}
-        </>
-      )}
-      {isRenewing && policy?.id ? (
-        <RenewPolicyDialog
-          currentNumber={policy.policy_number}
-          onClose={() => setIsRenewing(false)}
-          onRenew={(policyNumber) => onRenewPolicy(policy.id, policyNumber)}
-        />
-      ) : null}
-      <div className="grid grid-cols-3 gap-3 px-4 py-3 max-[520px]:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-600">Vencimiento</span>
-          <span className="truncate text-[13px] font-semibold text-slate-800">{formatDate(notice.due_date)}</span>
-        </div>
-        {notice.policies?.vehicle_plate ? (
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-600">Patente</span>
-            <span className="truncate text-[13px] font-semibold text-slate-800">{notice.policies.vehicle_plate}</span>
-          </div>
-        ) : null}
-        {notice.status === "pagado" && notice.paid_interval_months ? (
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-600">Pagó</span>
-            <span className="truncate text-[13px] font-semibold text-emerald-700">
-              {capitalizeFirst(intervalLabel(notice.paid_interval_months))}
-            </span>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="flex flex-col gap-2.5 border-t border-slate-100 px-4 py-3">
-        {notifiedLine ? <p className="m-0 text-xs font-medium text-blue-700">{notifiedLine.text}</p> : null}
-        <NoticeHandledLine notice={notice} currentUserId={currentUserId} now={now} className="m-0" />
-        {/* Avisar es una sola acción para todas las pólizas (pie del detalle),
-            así que acá quedan solo las acciones propias de cada póliza. */}
-        {hasOwnActions ? (
-          <div className="flex gap-2">
-            <NoticeActionButtons
-              notice={notice}
-              isMarkingNotified={isMarkingNotified}
-              isPaying={isPaying}
-              isReverting={isReverting}
-              onRequestNotify={onRequestNotify}
-              onRequestRevert={onRequestRevert}
-              onRequestPay={onRequestPay}
-              size="modal"
-              omit={MODAL_OMITTED_ACTIONS}
-            />
-          </div>
-        ) : null}
-        <button
-          type="button"
-          className="inline-flex w-fit items-center gap-1 rounded text-xs font-semibold text-[color:var(--org-primary)] transition-opacity hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--org-primary)]"
-          onClick={() => onViewPolicy(notice)}
-        >
-          <FileText size={12} />
-          Ver póliza
-        </button>
-        {/* Notas internas editables: la tarjeta del tablero quedó minimalista,
-            así que el alta/baja de notas vive acá en el detalle. */}
-        <NoticeNotes notice={notice} noteApi={noteApi} />
-      </div>
-    </div>
   );
 }
 
@@ -1433,9 +998,6 @@ type NoticeActionHandlers = {
   onRequestRevert: (notice: Notice) => void;
   onRequestPay: (notice: Notice) => void;
 };
-
-// En el detalle, avisar vive solo en el pie y aplica a todas las pólizas.
-const MODAL_OMITTED_ACTIONS: readonly NoticeActionKind[] = ["notify"];
 
 // Botones del estado actual del aviso (flujo estricto: avisar -> avisado ->
 // pagado). Los usan la tarjeta, la lista y las secciones del detalle, así los

@@ -207,7 +207,7 @@ export function CopyContactButton({
 }: {
   value: string;
   label: string;
-  size: "sm" | "lg";
+  size: "sm" | "md" | "lg";
 }) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
@@ -235,10 +235,14 @@ export function CopyContactButton({
         title={copied ? "Copiado" : label}
         onClick={copy}
         className={`flex shrink-0 items-center justify-center rounded-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--org-primary)] ${
-          size === "lg" ? "h-11 w-11 border border-slate-200 bg-white" : "h-8 w-8"
+          size === "lg"
+            ? "h-11 w-11 border border-slate-200 bg-white"
+            : size === "md"
+              ? "h-9 w-9 border border-slate-200 bg-white"
+              : "h-8 w-8"
         } ${copied ? "text-emerald-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
       >
-        <Icon size={size === "lg" ? 16 : 14} aria-hidden="true" />
+        <Icon size={size === "sm" ? 14 : size === "md" ? 15 : 16} aria-hidden="true" />
       </button>
       <span className="sr-only" role="status">
         {copied ? "Copiado" : ""}
