@@ -1,61 +1,24 @@
 "use client";
 
-import { Check, Copy, Loader2, MoreVertical, RefreshCw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Modal } from "@/components/ui/modal";
+import { Check, Copy, Loader2, RefreshCw } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 
-// Menú de tres puntos de una póliza en el detalle del aviso. Reusa el estilo
-// del menú de la tarea (.sp-task-menu*): mismos roles, Escape que cierra solo el
-// menú, clic afuera y flechas para moverse entre las acciones.
-export function PolicyMenu({
+// Copiar número y Renovó, a la vista al lado del número de póliza (en el
+// detalle del aviso y en las pólizas del asegurado). Renovó no abre otro modal:
+// despliega el formulario en el lugar (ver RenewPolicyInline).
+export function PolicyNumberTools({
   policyNumber,
-  policyLabel,
+  isRenewing,
   onRenew
 }: {
   policyNumber: string;
-  policyLabel: string;
+  isRenewing: boolean;
   onRenew: () => void;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => () => window.clearTimeout(timerRef.current ?? undefined), []);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const items = () =>
-      Array.from(containerRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
-    items()[0]?.focus();
-
-    const close = (event: MouseEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) setIsOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        // Se corta acá para que Escape cierre el menú y no el modal entero.
-        event.stopPropagation();
-        setIsOpen(false);
-        triggerRef.current?.focus();
-        return;
-      }
-      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-      const list = items();
-      if (list.length === 0) return;
-      event.preventDefault();
-      const index = list.indexOf(document.activeElement as HTMLButtonElement);
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      list[(index + step + list.length) % list.length]?.focus();
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [isOpen]);
 
   const copy = () => {
     void navigator.clipboard
@@ -69,51 +32,40 @@ export function PolicyMenu({
   };
 
   const CopyIcon = copied ? Check : Copy;
+  const copyLabel = copied ? "Número copiado" : `Copiar número de póliza ${policyNumber}`;
 
   return (
-    <div ref={containerRef} className="sp-task-menu">
+    <span className="sp-policy-number-tools">
       <button
-        ref={triggerRef}
         type="button"
-        className="sp-task-menu-trigger sp-task-menu-trigger-touch"
-        aria-label={`Acciones de ${policyLabel}`}
-        aria-expanded={isOpen}
-        aria-haspopup="menu"
-        onClick={() => setIsOpen((open) => !open)}
+        className={`sp-policy-copy${copied ? " is-copied" : ""}`}
+        onClick={copy}
+        aria-label={copyLabel}
+        title={copied ? "Copiado" : "Copiar número"}
       >
-        <MoreVertical size={17} />
+        <CopyIcon size={14} />
       </button>
-
-      {isOpen ? (
-        <div className="sp-task-menu-list" role="menu">
-          <button type="button" role="menuitem" onClick={copy}>
-            <CopyIcon size={14} className={copied ? "text-emerald-700" : undefined} />
-            {copied ? "Número copiado" : "Copiar número"}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setIsOpen(false);
-              onRenew();
-            }}
-          >
-            <RefreshCw size={14} />
-            Renovó póliza
-          </button>
-        </div>
-      ) : null}
+      <button
+        type="button"
+        className={`sp-renew-policy${isRenewing ? " is-active" : ""}`}
+        onClick={onRenew}
+        aria-expanded={isRenewing}
+      >
+        <RefreshCw size={13} />
+        Renovó
+      </button>
       <span className="sr-only" role="status">
         {copied ? "Número copiado" : ""}
       </span>
-    </div>
+    </span>
   );
 }
 
-// Pide el número nuevo de una póliza renovada. El número viejo queda guardado
-// en la póliza (lo hace el servidor); acá solo se valida lo evidente y se
-// muestra el motivo si el servidor lo rechaza (por ejemplo, número ya usado).
-export function RenewPolicyDialog({
+// Pide el número nuevo de una póliza renovada, dentro de la misma tarjeta (sin
+// modal encima). El número viejo queda guardado en la póliza (lo hace el
+// servidor); acá solo se valida lo evidente y se muestra el motivo si el
+// servidor lo rechaza (por ejemplo, número ya usado).
+export function RenewPolicyInline({
   currentNumber,
   onClose,
   onRenew
@@ -125,6 +77,7 @@ export function RenewPolicyDialog({
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const errorId = useId();
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -150,43 +103,50 @@ export function RenewPolicyDialog({
   };
 
   return (
-    <Modal title="Renovó póliza" isOpen closeOnEscape onClose={() => (isPending ? undefined : onClose())}>
-      <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)} noValidate>
-        <p className="m-0 text-sm text-slate-600">
-          Número actual: <strong className="font-semibold text-slate-900">#{currentNumber}</strong>. Al aceptar queda
-          como número anterior y se puede seguir buscando por él.
+    <form
+      className="sp-renew-inline"
+      onSubmit={(event) => void submit(event)}
+      onKeyDown={(event) => {
+        // Escape cierra solo el formulario, no el modal que lo contiene.
+        if (event.key === "Escape" && !isPending) {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+      noValidate
+    >
+      <label className="sp-renew-inline-field">
+        <span>
+          Nuevo número <em>(el #{currentNumber} queda como anterior)</em>
+        </span>
+        <input
+          autoFocus
+          value={value}
+          onChange={(event) => {
+            setValue(event.target.value);
+            setError(null);
+          }}
+          maxLength={120}
+          placeholder="Número de la póliza renovada"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          disabled={isPending}
+        />
+      </label>
+      {error ? (
+        <p id={errorId} role="alert" className="m-0 text-[13px] font-medium text-red-700">
+          {error}
         </p>
-        <label className="sp-field">
-          <span>Nuevo número</span>
-          <input
-            autoFocus
-            value={value}
-            onChange={(event) => {
-              setValue(event.target.value);
-              setError(null);
-            }}
-            maxLength={120}
-            placeholder="Número de la póliza renovada"
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "renew-policy-error" : undefined}
-            disabled={isPending}
-          />
-        </label>
-        {error ? (
-          <p id="renew-policy-error" role="alert" className="m-0 text-[13px] font-medium text-red-700">
-            {error}
-          </p>
-        ) : null}
-        <div className="flex justify-end gap-2">
-          <button type="button" className="sp-secondary-action" onClick={onClose} disabled={isPending}>
-            Cancelar
-          </button>
-          <button type="submit" className="sp-primary-action" disabled={isPending}>
-            {isPending ? <Loader2 size={14} className="animate-spin" /> : null}
-            Aceptar
-          </button>
-        </div>
-      </form>
-    </Modal>
+      ) : null}
+      <div className="sp-renew-inline-actions">
+        <button type="button" className="sp-secondary-action" onClick={onClose} disabled={isPending}>
+          Cancelar
+        </button>
+        <button type="submit" className="sp-primary-action" disabled={isPending}>
+          {isPending ? <Loader2 size={14} className="animate-spin" /> : null}
+          Guardar
+        </button>
+      </div>
+    </form>
   );
 }

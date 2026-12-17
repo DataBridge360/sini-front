@@ -14,6 +14,7 @@ import {
   type MessageParts,
   type WebSource
 } from "@/lib/gesti-parts";
+import { cleanChartText } from "@/lib/gesti-text-clean";
 import type { AuthUser, OrganizationContext } from "@/server/core/context";
 import { BadRequestException, NotFoundException } from "@/server/core/http-errors";
 import { Logger } from "@/server/core/logger";
@@ -100,7 +101,7 @@ const CLIENT_TOOLS: Anthropic.Tool[] = [
   {
     name: "show_chart",
     description:
-      "Muestra un bloque visual al usuario, en el punto del texto donde lo llamás. Máximo 4 por respuesta. Úsalo para cualquier dato estructurado (de la cartera o no), con datos reales, en lugar de viñetas \"Campo: valor\". kind \"cards\": un registro o el detalle de un ítem, o 2 o 3 ítems con varios campos (cards, de 1 a 12, cada una con title, subtitle y badge opcionales y fields con label y value). kind \"table\": varios ítems comparables (columns y rows). kind \"stats\": cifras destacadas (items, de 2 a 6, con label, value y hint opcional). kind \"bar\", \"line\", \"area\" o \"pie\": tendencias o proporciones (labels y series). En tablas de registros de la cartera, pasá en refs la referencia (como #Rk7q2-1) que viste junto a cada registro, una por fila y en el mismo orden que rows (null si la fila no tiene); en cards, la referencia va en el ref de cada card. Así cada fila o card abre su registro. Las referencias son internas: nunca las escribas en las celdas, en los campos ni en el texto.",
+      "Muestra un bloque visual al usuario, en el punto del texto donde lo llamás. Máximo 4 por respuesta. Úsalo para cualquier dato estructurado (de la cartera o no), con datos reales, en lugar de viñetas \"Campo: valor\". kind \"cards\": un registro o el detalle de un ítem, o 2 o 3 ítems con varios campos (cards, de 1 a 12, cada una con title, subtitle y badge opcionales y fields con label y value). kind \"table\": varios ítems comparables (columns y rows). kind \"stats\": cifras destacadas (items, de 2 a 6, con label, value y hint opcional). kind \"bar\", \"line\", \"area\" o \"pie\": tendencias o proporciones (labels y series). En tablas de registros de la cartera, pasá en refs la referencia (como #Rk7q2-1) que viste junto a cada registro, una por fila y en el mismo orden que rows (null si la fila no tiene); en cards, la referencia va en el ref de cada card. Así cada fila o card abre su registro. Las referencias son internas: nunca las escribas en las celdas, en los campos ni en el texto. Las celdas y los campos son texto plano: sin asteriscos ni markdown, y los DNI sin puntos.",
     input_schema: toolInputSchema(chartInputSchema)
   },
   {
@@ -417,10 +418,13 @@ export class GestiChatService {
             now: this.now,
             signal
           };
-          if (turn.isNew && turn.message) {
-            titleTask = this.titleConversation(agent, turn, emit);
-          }
           await this.runModel({ client, agent, turn, state, emit });
+          // El título sale después de la respuesta: con una foto o un archivo el
+          // mensaje solo ("dame los datos de este DNI") no alcanza para saber de
+          // qué trata la conversación. Corre mientras se guarda la respuesta.
+          if (turn.isNew && (turn.message.trim() || turn.uploaded.length > 0) && !signal.aborted) {
+            titleTask = this.titleConversation(agent, turn, emit, state.content);
+          }
         }
       }
     } catch (error) {
@@ -447,8 +451,6 @@ export class GestiChatService {
       }
     }
 
-    await titleTask.catch(() => undefined);
-
     const content = state.content.trim().slice(0, MAX_STORED_CONTENT_CHARS);
     const parts = this.buildParts(state, notice, {
       leading: state.content.length - state.content.trimStart().length,
@@ -466,11 +468,16 @@ export class GestiChatService {
       logger.error("gesti.runTurn.store", error);
       emit({ type: "error", message: ERROR_REPLY });
     }
+    await titleTask.catch(() => undefined);
   }
 
-  private async titleConversation(agent: AgentContext, turn: TurnContext, emit: Emit) {
+  private async titleConversation(agent: AgentContext, turn: TurnContext, emit: Emit, reply: string) {
     try {
-      const title = await generateTitle(agent, turn.message);
+      const title = await generateTitle(agent, {
+        message: turn.message,
+        attachments: turn.uploaded.map((file) => ({ name: file.name, mime: file.mime_type })),
+        reply
+      });
       if (!title) return;
       await this.conversations.setTitle(turn.organization.id, turn.user.id, turn.conversationId, title);
       emit({ type: "title", title });
@@ -684,7 +691,7 @@ export class GestiChatService {
           // Las referencias solo valen contra los registros que las herramientas
           // de datos devolvieron en ESTE turno; el resto se descarta sin error.
           // Las cards lo mismo: su `ref` se resuelve y no se guarda.
-          const { refs, cards, ...spec } = input.data;
+          const { refs, cards, ...spec } = cleanChartText(input.data);
           const links =
             spec.kind === "table"
               ? resolveRowLinks(agent.records, refs, spec.rows?.length ?? 0)

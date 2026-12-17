@@ -704,7 +704,8 @@ export function AppShell() {
     isCreating: createPolicy.isPending,
     onCreate: (values) => createPolicy.mutateAsync(values),
     onUpdate: (policyId, values) => updatePolicy.mutateAsync({ policyId, values }),
-    onDelete: (policyId) => deletePolicy.mutateAsync(policyId)
+    onDelete: (policyId) => deletePolicy.mutateAsync(policyId),
+    onRenewNumber: (policyId, policyNumber) => renewPolicyNumber.mutateAsync({ policyId, policyNumber })
   };
   const shellTheme = organizationThemeStyle({
     primaryColor:
