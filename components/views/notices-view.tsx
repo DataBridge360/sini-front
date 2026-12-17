@@ -4,9 +4,7 @@ import {
   Bell,
   Check,
   CheckCircle,
-  Copy,
   FileText,
-  Link2,
   Layers,
   Loader2,
   RotateCcw,
@@ -18,7 +16,6 @@ import { intervalLabel, type ApiCommonOptions, type InsuranceCompany, type Notic
 import { readView, writeView } from "@/lib/browser";
 import { capitalizeFirst, formatDate, getDaysUntilDue } from "@/lib/format";
 import {
-  buildNoticeReminderMessage,
   clusterNoticesByClient,
   describeNoticeAlreadyHandled,
   EMPTY_NOTICE_FILTERS,
@@ -30,7 +27,6 @@ import {
   noticeContactOf,
   noticeStatusPill,
   pendingNotices,
-  perseveranciaPoliciesOf,
   recentHandlingByOther,
   resolveNoticeDrop,
   type NoticeActionKind,
@@ -53,7 +49,12 @@ import {
 } from "@/components/notices/shared";
 import { DraggableNotice, NoticeBoardDnd, NoticeDropColumn } from "@/components/notices/notice-dnd";
 import { PolicyMenu, RenewPolicyDialog } from "@/components/notices/policy-renew";
-import { CopyMessageButton, NoticeMessageComposer } from "@/components/notices/notice-message-composer";
+import {
+  GenerateMessageButton,
+  GeneratedMessagePanel,
+  initialMessageMode,
+  type MessageMode
+} from "@/components/notices/notice-message-composer";
 import { DatePicker } from "@/components/ui/date-picker";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
@@ -553,22 +554,46 @@ function NotifyDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  // El mensaje se arma solo si lo piden con "Generar mensaje" (antes se
+  // consultaba a La Perseverancia apenas se abría el diálogo).
+  const [messageMode, setMessageMode] = useState<MessageMode | null>(null);
   const isOpen = Boolean(notices && notices.length > 0);
   const client = notices?.[0]?.policies?.clients;
   const clientName = client?.full_name ?? "el asegurado";
+  const many = Boolean(notices && notices.length > 1);
 
   return (
     <Modal
-      title={notices && notices.length > 1 ? `Marcar avisados (${notices.length})` : "Marcar avisado"}
+      title={many ? `Marcar avisados (${notices?.length})` : "Marcar avisado"}
       isOpen={isOpen}
       closeOnEscape
       onClose={onClose}
     >
       <div className="flex flex-col gap-3">
-        <p className="m-0 text-sm leading-relaxed text-slate-600">
-          Vas a marcar como avisado{notices && notices.length > 1 ? `s los ${notices.length} vencimientos` : " el vencimiento"} de{" "}
-          <strong className="font-semibold text-slate-800">{clientName}</strong>. Podés copiar el mensaje sugerido y enviárselo:
-        </p>
+        {/* Resumen: a quién se avisa y de qué pólizas */}
+        <div className="sp-notify-summary">
+          <span className="sp-notify-summary-icon" aria-hidden="true">
+            <Bell size={16} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="m-0 truncate text-[14.5px] font-semibold text-slate-900">{clientName}</p>
+            <p className="m-0 text-xs text-slate-600">
+              {many ? `Quedan como avisados ${notices?.length} vencimientos` : "Queda como avisado el vencimiento"}
+            </p>
+            <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
+              {(notices ?? []).map((notice) => (
+                <li key={notice.id} className="sp-notify-summary-row">
+                  <span className="truncate font-semibold text-slate-800">
+                    N° {notice.policies?.policy_number ?? "s/n"}
+                    {notice.policies?.vehicle_plate ? ` · ${notice.policies.vehicle_plate}` : ""}
+                  </span>
+                  <span className="truncate text-slate-600">{notice.policies?.insurance_companies?.name ?? ""}</span>
+                  <span className="shrink-0 text-slate-600">Vence {formatDate(notice.due_date)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
         {handledMessages.length > 0 ? (
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800" role="status">
             {handledMessages.map((message) => (
@@ -581,17 +606,29 @@ function NotifyDialog({
         {/* Antes del mensaje: si el asegurado tiene requisitos para contactarlo,
             hay que verlos ahora y no después de mandarlo. */}
         <ClientNote note={client?.notes} />
-        {notices && notices.length > 0 ? (
-          <NoticeMessageComposer notices={notices} senderName={senderName} common={common} />
+        {notices && notices.length > 0 && messageMode ? (
+          <GeneratedMessagePanel
+            notices={notices}
+            senderName={senderName}
+            common={common}
+            mode={messageMode}
+            onModeChange={setMessageMode}
+            onClose={() => setMessageMode(null)}
+          />
         ) : null}
-        <div className="sp-modal-actions">
+        <div className="sp-notice-actions">
           <button type="button" className="sp-secondary-action" onClick={onClose}>
             Cancelar
           </button>
-          <button type="button" className="sp-primary-action" onClick={onConfirm}>
-            <Bell size={14} />
-            Confirmar avisado
-          </button>
+          <span className="sp-notice-actions-main">
+            {notices && notices.length > 0 && !messageMode ? (
+              <GenerateMessageButton onClick={() => setMessageMode(initialMessageMode(notices))} />
+            ) : null}
+            <button type="button" className="sp-primary-action" onClick={onConfirm}>
+              <Bell size={14} />
+              {many ? "Confirmar avisados" : "Confirmar avisado"}
+            </button>
+          </span>
         </div>
       </div>
     </Modal>
@@ -631,9 +668,9 @@ function NoticeDetailModal({
   onViewPolicy: (notice: Notice) => void;
   onRenewPolicy: (policyId: string, policyNumber: string) => Promise<unknown>;
 }) {
-  // Panel del mensaje con los links de pago de La Perseverancia: se abre con
-  // "Copiar mensaje" y recien ahí se consultan las opciones.
-  const [composerOpen, setComposerOpen] = useState(false);
+  // Panel del mensaje: se abre con "Generar mensaje". Con La Perseverancia
+  // pregunta si va con link de pago y recién ahí se consultan las opciones.
+  const [messageMode, setMessageMode] = useState<MessageMode | null>(null);
   const first = notices?.[0];
   if (!notices || !first) {
     return <Modal title="Detalle del aviso" isOpen={false} onClose={onClose}><div /></Modal>;
@@ -644,8 +681,6 @@ function NoticeDetailModal({
   const minDays = Math.min(...notices.map((notice) => getDaysUntilDue(notice.due_date)));
   const showCopy = notices.some((notice) => notice.status !== "pagado");
   const pending = pendingNotices(notices);
-  const message = buildNoticeReminderMessage(notices, noteApi.currentUserName);
-  const hasPaymentLinks = perseveranciaPoliciesOf(notices).length > 0;
   const currentUserId = noteApi.currentUserId || null;
   const recent = notices.flatMap((notice) => {
     const handling = recentHandlingByOther(notice, currentUserId, now);
@@ -654,7 +689,7 @@ function NoticeDetailModal({
 
   // El panel del mensaje (y sus links) se descarta cada vez que se cierra el detalle.
   const handleClose = () => {
-    setComposerOpen(false);
+    setMessageMode(null);
     onClose();
   };
 
@@ -715,48 +750,30 @@ function NoticeDetailModal({
           />
         ))}
 
-        {/* La Perseverancia: "Copiar mensaje" abre el panel con el link de pago
-            (opciones, generar, copiar). Las demás aseguradoras copian directo. */}
-        {showCopy && composerOpen ? (
-          <div className="sp-composer-panel flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-                Mensaje para el asegurado
-              </span>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 rounded text-[11px] font-semibold text-slate-600 transition-colors hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--org-primary)]"
-                onClick={() => setComposerOpen(false)}
-              >
-                <X size={11} />
-                Ocultar
-              </button>
-            </div>
-            <NoticeMessageComposer notices={notices} senderName={noteApi.currentUserName} common={common} />
-          </div>
+        {showCopy && messageMode ? (
+          <GeneratedMessagePanel
+            notices={notices}
+            senderName={noteApi.currentUserName}
+            common={common}
+            mode={messageMode}
+            onModeChange={setMessageMode}
+            onClose={() => setMessageMode(null)}
+          />
         ) : null}
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
-          {showCopy && !hasPaymentLinks ? <CopyMessageButton message={message} className="mr-auto" /> : null}
-          {showCopy && hasPaymentLinks && !composerOpen ? (
-            <button type="button" className="sp-copy-message mr-auto" onClick={() => setComposerOpen(true)}>
-              <span className="sp-copy-message-icon" aria-hidden="true">
-                <Copy size={13} />
-              </span>
-              <span className="sp-copy-message-label">Copiar mensaje</span>
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
-                <Link2 size={10} />
-                con link
-              </span>
-            </button>
-          ) : null}
+        <div className="sp-notice-actions border-t border-slate-100 pt-3">
           <button type="button" className="sp-secondary-action" onClick={handleClose}>Cerrar</button>
-          {pending.length > 0 ? (
-            <button type="button" className="sp-primary-action" onClick={() => onRequestNotifyAll(pending)}>
-              <Bell size={14} />
-              {pending.length > 1 ? `Marcar avisados (${pending.length})` : "Marcar avisado"}
-            </button>
-          ) : null}
+          <span className="sp-notice-actions-main">
+            {showCopy && !messageMode ? (
+              <GenerateMessageButton onClick={() => setMessageMode(initialMessageMode(notices))} />
+            ) : null}
+            {pending.length > 0 ? (
+              <button type="button" className="sp-primary-action" onClick={() => onRequestNotifyAll(pending)}>
+                <Bell size={14} />
+                {pending.length > 1 ? `Marcar avisados (${pending.length})` : "Marcar avisado"}
+              </button>
+            ) : null}
+          </span>
         </div>
       </div>
     </Modal>
