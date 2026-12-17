@@ -6,6 +6,7 @@ import { gestiRoutes } from "./modules/gesti/routes";
 import { insuranceCompaniesRoutes } from "./modules/insurance-companies/routes";
 import { noticesRoutes } from "./modules/notices/routes";
 import { organizationsRoutes } from "./modules/organizations/routes";
+import { paymentLinksRoutes } from "./modules/payment-links/routes";
 import { policiesRoutes } from "./modules/policies/routes";
 import { profileRoutes } from "./modules/profile/routes";
 import { tasksRoutes } from "./modules/tasks/routes";
@@ -20,6 +21,7 @@ export const apiRoutes: Route[] = [
   ...clientsRoutes,
   ...policiesRoutes,
   ...noticesRoutes,
+  ...paymentLinksRoutes,
   ...profileRoutes,
   ...tasksRoutes,
   ...gestiRoutes,

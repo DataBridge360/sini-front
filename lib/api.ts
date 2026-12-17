@@ -1,3 +1,5 @@
+import type { PaymentLinkResult, PaymentOptionsResult } from "@/lib/payment-links";
+
 // La API vive en esta misma app (app/api/v1): mismo origen, sin CORS. Fijo a
 // propósito, para que un NEXT_PUBLIC_API_URL viejo no mande tráfico al backend
 // separado que se dio de baja.
@@ -329,6 +331,24 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   return response.json() as Promise<T>;
+}
+
+// Links de pago de La Perseverancia (server/modules/payment-links). Las opciones
+// son de solo lectura; el link se pide únicamente con un clic explícito.
+export function fetchPaymentOptions(policyId: string, common: ApiCommonOptions) {
+  return apiRequest<PaymentOptionsResult>(`/payment-links/${encodeURIComponent(policyId)}/options`, common);
+}
+
+export function createPaymentLink(
+  policyId: string,
+  body: { optionKey: string; expectedTotal: number },
+  common: ApiCommonOptions
+) {
+  return apiRequest<PaymentLinkResult>(`/payment-links/${encodeURIComponent(policyId)}`, {
+    ...common,
+    method: "POST",
+    body
+  });
 }
 
 export async function apiUpload<T>(

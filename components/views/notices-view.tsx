@@ -6,6 +6,7 @@ import {
   CheckCircle,
   Copy,
   FileText,
+  Link2,
   Layers,
   Loader2,
   RotateCcw,
@@ -13,7 +14,7 @@ import {
   X
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { intervalLabel, type InsuranceCompany, type Notice } from "@/lib/api";
+import { intervalLabel, type ApiCommonOptions, type InsuranceCompany, type Notice } from "@/lib/api";
 import { readView, writeView } from "@/lib/browser";
 import { capitalizeFirst, formatDate, getDaysUntilDue } from "@/lib/format";
 import {
@@ -29,6 +30,7 @@ import {
   noticeContactOf,
   noticeStatusPill,
   pendingNotices,
+  perseveranciaPoliciesOf,
   recentHandlingByOther,
   resolveNoticeDrop,
   type NoticeActionKind,
@@ -51,7 +53,7 @@ import {
 } from "@/components/notices/shared";
 import { DraggableNotice, NoticeBoardDnd, NoticeDropColumn } from "@/components/notices/notice-dnd";
 import { PolicyMenu, RenewPolicyDialog } from "@/components/notices/policy-renew";
-import { WhatsAppPreview } from "@/components/notices/whatsapp-preview";
+import { CopyMessageButton, NoticeMessageComposer } from "@/components/notices/notice-message-composer";
 import { DatePicker } from "@/components/ui/date-picker";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
@@ -66,6 +68,7 @@ export function NoticesView({
   revertingNoticeId,
   error,
   noteApi,
+  common,
   onNotified,
   onNotifiedAsync,
   onRevert,
@@ -81,6 +84,8 @@ export function NoticesView({
   revertingNoticeId: string | null;
   error: string | null;
   noteApi: NoticeNoteApi;
+  /** Sesión y organización para consultar los links de pago de La Perseverancia. */
+  common: ApiCommonOptions;
   onNotified: (id: string) => void;
   /** Same as onNotified but resolves when the server answers (rejects on error). */
   onNotifiedAsync: (id: string) => Promise<unknown>;
@@ -437,6 +442,7 @@ export function NoticesView({
         key={noticeDialogKey("detail", detailNotices)}
         notices={freshDetailNotices}
         noteApi={noteApi}
+        common={common}
         now={now}
         markingNoticeId={markingNoticeId}
         payingNoticeId={payingNoticeId}
@@ -459,6 +465,7 @@ export function NoticesView({
         notices={notifyTarget && notifyPending.length > 0 ? notifyPending : null}
         handledMessages={notifyHandled}
         senderName={noteApi.currentUserName}
+        common={common}
         onClose={() => setNotifyTarget(null)}
         onConfirm={() => {
           notifyPending.forEach((notice) => onNotified(notice.id));
@@ -527,37 +534,28 @@ function HandledNoticeDialog({
 
 // Confirmación de "marcar avisado" con el mensaje sugerido para el cliente,
 // listo para copiar y mandar por WhatsApp. Se adapta al tipo de seguro y a
-// la cantidad de vencimientos (aviso simple o agrupado).
+// la cantidad de vencimientos (aviso simple o agrupado). El mensaje no se
+// muestra entero: se copia con un botón y la vista previa es opcional.
 function NotifyDialog({
   notices,
   handledMessages,
   senderName,
+  common,
   onClose,
   onConfirm
 }: {
   notices: Notice[] | null;
   /** Nombre del usuario logueado, para presentarse en el mensaje. */
   senderName: string;
+  common: ApiCommonOptions;
   /** Vencimientos del grupo que otra persona ya resolvió: se muestran y no se vuelven a avisar. */
   handledMessages: string[];
   onClose: () => void;
   onConfirm: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
   const isOpen = Boolean(notices && notices.length > 0);
-  const message = notices ? buildNoticeReminderMessage(notices, senderName) : "";
   const client = notices?.[0]?.policies?.clients;
   const clientName = client?.full_name ?? "el asegurado";
-
-  const copyMessage = () => {
-    void navigator.clipboard
-      .writeText(message)
-      .then(() => {
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 2500);
-      })
-      .catch(() => undefined);
-  };
 
   return (
     <Modal
@@ -583,19 +581,9 @@ function NotifyDialog({
         {/* Antes del mensaje: si el asegurado tiene requisitos para contactarlo,
             hay que verlos ahora y no después de mandarlo. */}
         <ClientNote note={client?.notes} />
-        <WhatsAppPreview message={message} />
-        <button
-          type="button"
-          className={`inline-flex w-fit items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-            copied
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : "border-slate-200 text-slate-600 hover:bg-slate-50"
-          }`}
-          onClick={copyMessage}
-        >
-          {copied ? <Check size={13} /> : <Copy size={13} />}
-          {copied ? "Mensaje copiado" : "Copiar mensaje"}
-        </button>
+        {notices && notices.length > 0 ? (
+          <NoticeMessageComposer notices={notices} senderName={senderName} common={common} />
+        ) : null}
         <div className="sp-modal-actions">
           <button type="button" className="sp-secondary-action" onClick={onClose}>
             Cancelar
@@ -615,6 +603,7 @@ function NotifyDialog({
 function NoticeDetailModal({
   notices,
   noteApi,
+  common,
   now,
   markingNoticeId,
   payingNoticeId,
@@ -629,6 +618,7 @@ function NoticeDetailModal({
 }: {
   notices: Notice[] | null;
   noteApi: NoticeNoteApi;
+  common: ApiCommonOptions;
   now: number;
   markingNoticeId: string | null;
   payingNoticeId: string | null;
@@ -641,8 +631,9 @@ function NoticeDetailModal({
   onViewPolicy: (notice: Notice) => void;
   onRenewPolicy: (policyId: string, policyNumber: string) => Promise<unknown>;
 }) {
-  const [copied, setCopied] = useState(false);
-  const [showPreview, setShowPreview] = useState(false);
+  // Panel del mensaje con los links de pago de La Perseverancia: se abre con
+  // "Copiar mensaje" y recien ahí se consultan las opciones.
+  const [composerOpen, setComposerOpen] = useState(false);
   const first = notices?.[0];
   if (!notices || !first) {
     return <Modal title="Detalle del aviso" isOpen={false} onClose={onClose}><div /></Modal>;
@@ -654,28 +645,16 @@ function NoticeDetailModal({
   const showCopy = notices.some((notice) => notice.status !== "pagado");
   const pending = pendingNotices(notices);
   const message = buildNoticeReminderMessage(notices, noteApi.currentUserName);
+  const hasPaymentLinks = perseveranciaPoliciesOf(notices).length > 0;
   const currentUserId = noteApi.currentUserId || null;
   const recent = notices.flatMap((notice) => {
     const handling = recentHandlingByOther(notice, currentUserId, now);
     return handling ? [{ notice, handling }] : [];
   });
 
-  // Al copiar también se muestra la vista previa, para ver qué le va a llegar
-  // al asegurado antes de pegarlo en WhatsApp.
-  const copyMessage = () => {
-    setShowPreview(true);
-    void navigator.clipboard
-      .writeText(message)
-      .then(() => {
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 2500);
-      })
-      .catch(() => undefined);
-  };
-
-  // La vista previa arranca oculta cada vez que se abre el detalle.
+  // El panel del mensaje (y sus links) se descarta cada vez que se cierra el detalle.
   const handleClose = () => {
-    setShowPreview(false);
+    setComposerOpen(false);
     onClose();
   };
 
@@ -736,38 +715,39 @@ function NoticeDetailModal({
           />
         ))}
 
-        {showCopy && showPreview ? (
-          <div className="flex flex-col gap-1.5">
+        {/* La Perseverancia: "Copiar mensaje" abre el panel con el link de pago
+            (opciones, generar, copiar). Las demás aseguradoras copian directo. */}
+        {showCopy && composerOpen ? (
+          <div className="sp-composer-panel flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-                Vista previa del mensaje
+                Mensaje para el asegurado
               </span>
               <button
                 type="button"
                 className="inline-flex items-center gap-1 rounded text-[11px] font-semibold text-slate-600 transition-colors hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--org-primary)]"
-                onClick={() => setShowPreview(false)}
+                onClick={() => setComposerOpen(false)}
               >
                 <X size={11} />
                 Ocultar
               </button>
             </div>
-            <WhatsAppPreview message={message} />
+            <NoticeMessageComposer notices={notices} senderName={noteApi.currentUserName} common={common} />
           </div>
         ) : null}
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
-          {showCopy ? (
-            <button
-              type="button"
-              className={`mr-auto inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                copied
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                  : "border-slate-200 text-slate-600 hover:bg-slate-50"
-              }`}
-              onClick={copyMessage}
-            >
-              {copied ? <Check size={13} /> : <Copy size={13} />}
-              {copied ? "Mensaje copiado" : "Copiar mensaje"}
+          {showCopy && !hasPaymentLinks ? <CopyMessageButton message={message} className="mr-auto" /> : null}
+          {showCopy && hasPaymentLinks && !composerOpen ? (
+            <button type="button" className="sp-copy-message mr-auto" onClick={() => setComposerOpen(true)}>
+              <span className="sp-copy-message-icon" aria-hidden="true">
+                <Copy size={13} />
+              </span>
+              <span className="sp-copy-message-label">Copiar mensaje</span>
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
+                <Link2 size={10} />
+                con link
+              </span>
             </button>
           ) : null}
           <button type="button" className="sp-secondary-action" onClick={handleClose}>Cerrar</button>
