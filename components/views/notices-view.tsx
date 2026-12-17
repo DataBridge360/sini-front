@@ -48,7 +48,7 @@ import {
   RecentHandlingBanner
 } from "@/components/notices/shared";
 import { DraggableNotice, NoticeBoardDnd, NoticeDropColumn } from "@/components/notices/notice-dnd";
-import { PolicyMenu, RenewPolicyDialog } from "@/components/notices/policy-renew";
+import { PolicyNumberField, RenewPolicyDialog } from "@/components/notices/policy-renew";
 import {
   GenerateMessageButton,
   GeneratedMessagePanel,
@@ -635,8 +635,52 @@ function NotifyDialog({
   );
 }
 
-// Detalle de uno o varios avisos del mismo asegurado: contacto arriba, una
-// sección por póliza con su estado y sus acciones, y el aviso masivo al pie.
+// Variantes de diseño del detalle del aviso, para elegir una. El selector
+// A/B/C es temporal: cuando se elija una, se borran las otras y el selector.
+type DetailVariant = "a" | "b" | "c";
+const DETAIL_VARIANT_KEY = "sp-notice-detail-variant";
+const DETAIL_VARIANTS: { id: DetailVariant; label: string; hint: string }[] = [
+  { id: "a", label: "A", hint: "Ordenado: mismo orden de siempre, más limpio" },
+  { id: "b", label: "B", hint: "Pasos: copiar, generar y marcar arriba de todo" },
+  { id: "c", label: "C", hint: "Dos columnas: contacto y acciones a la izquierda" }
+];
+
+function readDetailVariant(): DetailVariant {
+  const stored = readView<string>(DETAIL_VARIANT_KEY, "a");
+  return stored === "b" || stored === "c" ? stored : "a";
+}
+
+function DetailVariantSwitch({
+  value,
+  onChange
+}: {
+  value: DetailVariant;
+  onChange: (value: DetailVariant) => void;
+}) {
+  return (
+    <span className="sp-variant-switch" role="radiogroup" aria-label="Diseño del detalle (prueba)">
+      <span className="sp-variant-switch-label" aria-hidden="true">Diseño</span>
+      {DETAIL_VARIANTS.map((variant) => (
+        <button
+          key={variant.id}
+          type="button"
+          role="radio"
+          aria-checked={value === variant.id}
+          title={variant.hint}
+          aria-label={`Diseño ${variant.label}: ${variant.hint}`}
+          className={value === variant.id ? "is-active" : undefined}
+          onClick={() => onChange(variant.id)}
+        >
+          {variant.label}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+// Detalle de uno o varios avisos del mismo asegurado: contacto, una sección
+// por póliza con su estado y sus acciones, y el aviso masivo. El orden de esas
+// piezas depende de la variante elegida.
 function NoticeDetailModal({
   notices,
   noteApi,
@@ -671,6 +715,7 @@ function NoticeDetailModal({
   // Panel del mensaje: se abre con "Generar mensaje". Con La Perseverancia
   // pregunta si va con link de pago y recién ahí se consultan las opciones.
   const [messageMode, setMessageMode] = useState<MessageMode | null>(null);
+  const [variant, setVariant] = useState<DetailVariant>(readDetailVariant);
   const first = notices?.[0];
   if (!notices || !first) {
     return <Modal title="Detalle del aviso" isOpen={false} onClose={onClose}><div /></Modal>;
@@ -686,6 +731,7 @@ function NoticeDetailModal({
     const handling = recentHandlingByOther(notice, currentUserId, now);
     return handling ? [{ notice, handling }] : [];
   });
+  const title = notices.length > 1 ? `Detalle de ${notices.length} avisos` : "Detalle del aviso";
 
   // El panel del mensaje (y sus links) se descarta cada vez que se cierra el detalle.
   const handleClose = () => {
@@ -693,99 +739,190 @@ function NoticeDetailModal({
     onClose();
   };
 
-  return (
-    <Modal
-      title={notices.length > 1 ? `Detalle de ${notices.length} avisos` : "Detalle del aviso"}
-      isOpen
-      closeOnEscape
-      onClose={handleClose}
-    >
+  const changeVariant = (next: DetailVariant) => {
+    setVariant(next);
+    writeView(DETAIL_VARIANT_KEY, next);
+  };
+
+  const header = (
+    <div className="min-w-0">
+      <h3 className="m-0 truncate text-xl font-bold text-slate-900">{client?.full_name ?? "Sin cliente"}</h3>
+      <p className="m-0 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <DueChip days={minDays} status={first.status} />
+        {notices.length > 1 ? (
+          <span className="inline-flex items-center gap-1 text-xs text-slate-600">
+            <Layers size={12} /> {notices.length} pólizas con vencimientos juntos
+          </span>
+        ) : (
+          <span className="text-xs text-slate-600">Vence el {formatDate(first.due_date)}</span>
+        )}
+      </p>
+    </div>
+  );
+
+  // Otra persona resolvió un aviso mientras este detalle estaba abierto
+  const banners = recent.map(({ notice, handling }) => (
+    <RecentHandlingBanner
+      key={notice.id}
+      handling={handling}
+      now={now}
+      policyNumber={notice.policies?.policy_number}
+      variant="modal"
+    />
+  ));
+
+  const contactBlock = contact ? <ContactBlock contact={contact} variant="modal" /> : null;
+  const note = <ClientNote note={client?.notes} />;
+
+  const policies = notices.map((notice) => (
+    <PolicyShowcase
+      key={notice.id}
+      notice={notice}
+      noteApi={noteApi}
+      now={now}
+      numberLayout={variant === "a" ? "row" : "header"}
+      isMarkingNotified={markingNoticeId === notice.id}
+      isPaying={payingNoticeId === notice.id}
+      isReverting={revertingNoticeId === notice.id}
+      onRequestNotify={onRequestNotify}
+      onRequestRevert={onRequestRevert}
+      onRequestPay={onRequestPay}
+      onViewPolicy={onViewPolicy}
+      onRenewPolicy={onRenewPolicy}
+    />
+  ));
+
+  const messagePanel =
+    showCopy && messageMode ? (
+      <GeneratedMessagePanel
+        notices={notices}
+        senderName={noteApi.currentUserName}
+        common={common}
+        mode={messageMode}
+        onModeChange={setMessageMode}
+        onClose={() => setMessageMode(null)}
+      />
+    ) : null;
+
+  const openMessage = () => setMessageMode(initialMessageMode(notices));
+  const generateButton = (className = "") =>
+    showCopy && !messageMode ? <GenerateMessageButton className={className} onClick={openMessage} /> : null;
+  const markButton = (className = "") =>
+    pending.length > 0 ? (
+      <button
+        type="button"
+        className={`sp-primary-action ${className}`.trim()}
+        onClick={() => onRequestNotifyAll(pending)}
+      >
+        <Bell size={14} />
+        {pending.length > 1 ? `Marcar avisados (${pending.length})` : "Marcar avisado"}
+      </button>
+    ) : null;
+  const closeButton = (
+    <button type="button" className="sp-secondary-action" onClick={handleClose}>
+      Cerrar
+    </button>
+  );
+
+  let body: React.ReactNode;
+  if (variant === "b") {
+    // B: el trabajo de avisar va primero, como pasos (copiar teléfono, generar
+    // mensaje, marcar avisado). Los datos de cada póliza quedan abajo.
+    const hasSteps = Boolean(contactBlock) || showCopy || pending.length > 0;
+    body = (
       <div className="flex flex-col gap-4">
-        {/* Cabecera: asegurado + urgencia. El estado va en cada póliza. */}
-        <div className="min-w-0">
-          <h3 className="m-0 truncate text-xl font-bold text-slate-900">{client?.full_name ?? "Sin cliente"}</h3>
-          <p className="m-0 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <DueChip days={minDays} status={first.status} />
-            {notices.length > 1 ? (
-              <span className="inline-flex items-center gap-1 text-xs text-slate-600">
-                <Layers size={12} /> {notices.length} pólizas con vencimientos juntos
-              </span>
-            ) : (
-              <span className="text-xs text-slate-600">Vence el {formatDate(first.due_date)}</span>
-            )}
-          </p>
-        </div>
-
-        {/* Otra persona resolvió un aviso mientras este detalle estaba abierto */}
-        {recent.map(({ notice, handling }) => (
-          <RecentHandlingBanner
-            key={notice.id}
-            handling={handling}
-            now={now}
-            policyNumber={notice.policies?.policy_number}
-            variant="modal"
-          />
-        ))}
-
-        {/* Contacto: texto plano, solo se copia */}
-        {contact ? <ContactBlock contact={contact} variant="modal" /> : null}
-
-        <ClientNote note={client?.notes} />
-
-        {/* Una sección por póliza, cada una con su estado y sus acciones */}
-        {notices.map((notice) => (
-          <PolicyShowcase
-            key={notice.id}
-            notice={notice}
-            noteApi={noteApi}
-            now={now}
-            isMarkingNotified={markingNoticeId === notice.id}
-            isPaying={payingNoticeId === notice.id}
-            isReverting={revertingNoticeId === notice.id}
-            onRequestNotify={onRequestNotify}
-            onRequestRevert={onRequestRevert}
-            onRequestPay={onRequestPay}
-            onViewPolicy={onViewPolicy}
-            onRenewPolicy={onRenewPolicy}
-          />
-        ))}
-
-        {showCopy && messageMode ? (
-          <GeneratedMessagePanel
-            notices={notices}
-            senderName={noteApi.currentUserName}
-            common={common}
-            mode={messageMode}
-            onModeChange={setMessageMode}
-            onClose={() => setMessageMode(null)}
-          />
+        {header}
+        {banners}
+        {hasSteps ? (
+          <section className="sp-notice-steps" aria-label="Avisar al asegurado">
+            {contactBlock}
+            {generateButton() || markButton() ? (
+              <div className="sp-notice-steps-actions">
+                {generateButton("sp-notice-step-button")}
+                {markButton("sp-notice-step-button")}
+              </div>
+            ) : null}
+          </section>
         ) : null}
-
+        {messagePanel}
+        {note}
+        <h4 className="m-0 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+          {notices.length > 1 ? "Pólizas" : "Póliza"}
+        </h4>
+        {policies}
+        <div className="sp-notice-actions border-t border-slate-100 pt-3">{closeButton}</div>
+      </div>
+    );
+  } else if (variant === "c") {
+    // C: dos columnas. A la izquierda quién es, cómo contactarlo y qué hacer;
+    // a la derecha el mensaje y las pólizas. En mobile queda una sola columna.
+    body = (
+      <div className="sp-notice-columns">
+        <aside className="sp-notice-columns-side">
+          {header}
+          {contactBlock}
+          {note}
+          <div className="sp-notice-columns-actions">
+            {generateButton("w-full")}
+            {markButton("w-full")}
+            {closeButton}
+          </div>
+        </aside>
+        <div className="sp-notice-columns-main">
+          {banners}
+          {messagePanel}
+          {policies}
+        </div>
+      </div>
+    );
+  } else {
+    // A: el orden de siempre, con el número de póliza y sus acciones a la vista.
+    body = (
+      <div className="flex flex-col gap-4">
+        {header}
+        {banners}
+        {contactBlock}
+        {note}
+        {policies}
+        {messagePanel}
         <div className="sp-notice-actions border-t border-slate-100 pt-3">
-          <button type="button" className="sp-secondary-action" onClick={handleClose}>Cerrar</button>
+          {closeButton}
           <span className="sp-notice-actions-main">
-            {showCopy && !messageMode ? (
-              <GenerateMessageButton onClick={() => setMessageMode(initialMessageMode(notices))} />
-            ) : null}
-            {pending.length > 0 ? (
-              <button type="button" className="sp-primary-action" onClick={() => onRequestNotifyAll(pending)}>
-                <Bell size={14} />
-                {pending.length > 1 ? `Marcar avisados (${pending.length})` : "Marcar avisado"}
-              </button>
-            ) : null}
+            {generateButton()}
+            {markButton()}
           </span>
         </div>
       </div>
+    );
+  }
+
+  return (
+    <Modal
+      title={title}
+      isOpen
+      closeOnEscape
+      size={variant === "c" ? "wide" : "md"}
+      onClose={handleClose}
+      headerSlot={
+        <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
+          <h2 className="m-0 min-w-0 truncate text-lg font-semibold text-slate-950">{title}</h2>
+          <DetailVariantSwitch value={variant} onChange={changeVariant} />
+        </span>
+      }
+    >
+      {body}
     </Modal>
   );
 }
 
-// Sección de una póliza dentro del detalle: estado propio, datos clave en
-// columnas, quién la avisó o cobró, sus acciones y las notas internas.
+// Sección de una póliza dentro del detalle: estado propio, número con copiar y
+// renovar a la vista, datos clave en columnas, quién la avisó o cobró, sus
+// acciones y las notas internas.
 function PolicyShowcase({
   notice,
   noteApi,
   now,
+  numberLayout,
   isMarkingNotified,
   isPaying,
   isReverting,
@@ -798,6 +935,7 @@ function PolicyShowcase({
   notice: Notice;
   noteApi: NoticeNoteApi;
   now: number;
+  numberLayout: "row" | "header";
   isMarkingNotified: boolean;
   isPaying: boolean;
   isReverting: boolean;
@@ -816,31 +954,52 @@ function PolicyShowcase({
   const notifiedLine =
     notice.status === "pagado" ? describeNoticeHandlingLine({ ...notice, status: "avisado" }, currentUserId, now) : null;
   const hasOwnActions = noticeActionsFor(notice.status).some(({ kind }) => !MODAL_OMITTED_ACTIONS.includes(kind));
+  const canRenew = Boolean(policy?.id && policy.policy_number);
+  const statusPill = (
+    <span className={noticeStatusPill(notice.status)}>
+      {notice.status === "avisar" ? "Por avisar" : notice.status === "avisado" ? "Avisado" : "Pagado"}
+    </span>
+  );
 
   return (
     <div className="rounded-xl border border-slate-200">
-      <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
-        <span className="min-w-0">
-          <span className="block truncate text-[15px] font-semibold text-slate-900">
-            {company?.name ?? "Sin compañía"}
-            {notice.policies?.policy_number ? ` · #${notice.policies.policy_number}` : ""}
+      {numberLayout === "header" && canRenew && policy ? (
+        // El número es el título de la tarjeta, con copiar y renovar al lado.
+        <div className="flex flex-col gap-1 border-b border-slate-100 py-3 pl-4 pr-3">
+          <PolicyNumberField
+            policyNumber={policy.policy_number}
+            layout="header"
+            trailing={statusPill}
+            onRenew={() => setIsRenewing(true)}
+          />
+          <span className="block truncate text-xs text-slate-600">
+            {company?.name ?? "Sin compañía"} · {policy.branch ?? "Rama"}
           </span>
-          <span className="block text-xs text-slate-600">{notice.policies?.branch ?? "Rama"}</span>
           {previousLabel ? <span className="block truncate text-[11px] text-slate-500">{previousLabel}</span> : null}
-        </span>
-        <span className="flex shrink-0 items-center gap-1">
-          <span className={noticeStatusPill(notice.status)}>
-            {notice.status === "avisar" ? "Por avisar" : notice.status === "avisado" ? "Avisado" : "Pagado"}
-          </span>
-          {policy?.id && policy.policy_number ? (
-            <PolicyMenu
-              policyNumber={policy.policy_number}
-              policyLabel={`la póliza #${policy.policy_number}`}
-              onRenew={() => setIsRenewing(true)}
-            />
+        </div>
+      ) : (
+        <>
+          <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
+            <span className="min-w-0">
+              <span className="block truncate text-[15px] font-semibold text-slate-900">
+                {company?.name ?? "Sin compañía"}
+              </span>
+              <span className="block text-xs text-slate-600">{policy?.branch ?? "Rama"}</span>
+            </span>
+            <span className="shrink-0">{statusPill}</span>
+          </div>
+          {canRenew && policy ? (
+            <div className="flex flex-col gap-1 border-b border-slate-100 py-3 pl-4 pr-3">
+              <PolicyNumberField
+                policyNumber={policy.policy_number}
+                layout="row"
+                onRenew={() => setIsRenewing(true)}
+              />
+              {previousLabel ? <span className="block truncate text-[11px] text-slate-500">{previousLabel}</span> : null}
+            </div>
           ) : null}
-        </span>
-      </div>
+        </>
+      )}
       {isRenewing && policy?.id ? (
         <RenewPolicyDialog
           currentNumber={policy.policy_number}

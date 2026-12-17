@@ -10150,3 +10150,149 @@ a.sp-client-field-value:hover {
     animation: none !important;
   }
 }
+
+/* Renovó póliza: a la vista, al lado del número, con el mismo alto que el
+   botón de copiar (44px) para que se toque fácil en el celular. */
+.sp-renew-policy {
+  display: inline-flex;
+  height: 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.sp-renew-policy:hover {
+  border-color: color-mix(in srgb, var(--org-primary) 45%, #ffffff);
+  background: color-mix(in srgb, var(--org-primary) 6%, #ffffff);
+  color: var(--org-primary);
+}
+
+.sp-renew-policy:focus-visible,
+.sp-variant-switch button:focus-visible {
+  outline: 2px solid var(--org-primary);
+  outline-offset: 2px;
+}
+
+/* Selector temporal de diseño del detalle (A/B/C). */
+.sp-variant-switch {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.sp-variant-switch-label {
+  padding: 0 6px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sp-variant-switch button {
+  min-width: 30px;
+  height: 28px;
+  border-radius: 6px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sp-variant-switch button:hover {
+  background: #e2e8f0;
+}
+
+.sp-variant-switch button.is-active {
+  background: var(--org-primary);
+  color: var(--org-on-primary);
+}
+
+/* Variante B: los pasos de avisar en un solo bloque arriba. */
+.sp-notice-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.sp-notice-steps > .rounded-xl {
+  background: #ffffff;
+}
+
+.sp-notice-steps-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.sp-notice-step-button {
+  min-height: 48px;
+  font-size: 15px;
+}
+
+/* Variante C: dos columnas en escritorio, una sola en mobile. */
+.sp-notice-columns {
+  display: grid;
+  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.sp-notice-columns-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sp-notice-columns-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sp-notice-columns-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #f1f5f9;
+}
+
+@media (max-width: 760px) {
+  .sp-notice-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sp-notice-columns-side {
+    position: static;
+  }
+}
+
+@media (max-width: 480px) {
+  .sp-variant-switch-label {
+    display: none;
+  }
+
+  .sp-renew-policy {
+    padding: 0 10px;
+  }
+}

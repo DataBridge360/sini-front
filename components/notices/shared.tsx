@@ -200,7 +200,7 @@ export function NoticeNotes({ notice, noteApi }: { notice: Notice; noteApi: Noti
 
 // Botón de copiar de una fila de contacto. Solo copia: no hay links de llamar ni
 // de escribir. Corta la propagación porque la tarjeta entera abre el detalle.
-function CopyContactButton({
+export function CopyContactButton({
   value,
   label,
   size

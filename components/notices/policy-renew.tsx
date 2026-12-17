@@ -3,6 +3,7 @@
 import { Check, Copy, Loader2, MoreVertical, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/ui/modal";
+import { CopyContactButton } from "@/components/notices/shared";
 
 // Menú de tres puntos de una póliza en el detalle del aviso. Reusa el estilo
 // del menú de la tarea (.sp-task-menu*): mismos roles, Escape que cierra solo el
@@ -106,6 +107,59 @@ export function PolicyMenu({
       <span className="sr-only" role="status">
         {copied ? "Número copiado" : ""}
       </span>
+    </div>
+  );
+}
+
+// Número de póliza con sus dos acciones a la vista, igual que el teléfono:
+// copiar (botón cuadrado como el de "Copiar teléfono") y "Renovó" con texto.
+// "row" es una fila propia con etiqueta y número grande; "header" pone el
+// número como título de la tarjeta de la póliza.
+export function PolicyNumberField({
+  policyNumber,
+  onRenew,
+  layout,
+  trailing
+}: {
+  policyNumber: string;
+  onRenew: () => void;
+  layout: "row" | "header";
+  trailing?: React.ReactNode;
+}) {
+  const actions = (
+    <span className="flex shrink-0 items-center gap-2">
+      <CopyContactButton value={policyNumber} label={`Copiar número de póliza ${policyNumber}`} size="lg" />
+      <button
+        type="button"
+        className="sp-renew-policy"
+        onClick={onRenew}
+        aria-label={`Renovó la póliza ${policyNumber}`}
+      >
+        <RefreshCw size={15} aria-hidden="true" />
+        Renovó
+      </button>
+    </span>
+  );
+
+  if (layout === "header") {
+    return (
+      <div className="flex items-center gap-3">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="truncate text-lg font-bold tabular-nums text-slate-900">#{policyNumber}</span>
+          {trailing}
+        </span>
+        {actions}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">N° de póliza</span>
+        <span className="truncate text-lg font-bold tabular-nums text-slate-900">{policyNumber}</span>
+      </div>
+      {actions}
     </div>
   );
 }
