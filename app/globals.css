@@ -10296,3 +10296,48 @@ a.sp-client-field-value:hover {
     padding: 0 10px;
   }
 }
+
+/* Demo pública de avisos (/demo/avisos). */
+.sp-demo-page {
+  min-height: 100vh;
+  background: #fbfcfb;
+}
+
+.sp-demo-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 32px 0;
+  padding: 10px 14px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.sp-demo-banner svg {
+  margin-top: 2px;
+  flex-shrink: 0;
+  color: var(--org-primary);
+}
+
+.sp-demo-banner.is-info {
+  align-items: center;
+  justify-content: space-between;
+  border-style: solid;
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.sp-demo-banner.is-info button {
+  font-weight: 700;
+  color: #1d4ed8;
+}
+
+@media (max-width: 640px) {
+  .sp-demo-banner {
+    margin: 10px 12px 0;
+  }
+}

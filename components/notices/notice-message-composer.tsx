@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ApiCommonOptions, Notice } from "@/lib/api";
 import { buildNoticeReminderMessage, perseveranciaPoliciesOf } from "@/lib/notices";
 import { paymentLinkErrorKind } from "@/lib/payment-links";
-import { PaymentLinkPicker, paymentOptionsQuery } from "@/components/notices/payment-link-picker";
+import { PaymentLinkPicker, paymentOptionsQuery, usePaymentLinksApi } from "@/components/notices/payment-link-picker";
 import { WhatsAppPreview } from "@/components/notices/whatsapp-preview";
 
 const COPIED_MS = 2200;
@@ -110,7 +110,10 @@ export function NoticeMessageComposer({
   const [generateFailed, setGenerateFailed] = useState<Record<string, boolean>>({});
   const policies = withPaymentLinks ? perseveranciaPoliciesOf(notices) : [];
   // Mismas claves que usa cada selector: TanStack Query comparte la consulta.
-  const optionQueries = useQueries({ queries: policies.map((policy) => paymentOptionsQuery(policy.id, common)) });
+  const paymentLinksApi = usePaymentLinksApi();
+  const optionQueries = useQueries({
+    queries: policies.map((policy) => paymentOptionsQuery(policy.id, common, paymentLinksApi))
+  });
 
   const message = buildNoticeReminderMessage(notices, senderName, withPaymentLinks ? links : undefined);
   const lookupFailed = optionQueries.some(

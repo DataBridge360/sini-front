@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, Link2, RefreshCw, Search, Sparkles, WifiOff } from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { createPaymentLink, fetchPaymentOptions, type ApiCommonOptions, type Notice } from "@/lib/api";
 import {
   defaultPaymentOptionKey,
@@ -12,7 +12,9 @@ import {
   paymentLinkErrorKind,
   paymentOptionDetail,
   paymentOptionLabel,
-  type PaymentOption
+  type PaymentLinkResult,
+  type PaymentOption,
+  type PaymentOptionsResult
 } from "@/lib/payment-links";
 
 export type PaymentLinkPolicy = NonNullable<Notice["policies"]>;
@@ -20,13 +22,36 @@ export type PaymentLinkPolicy = NonNullable<Notice["policies"]>;
 export const RENEWAL_MESSAGE = "Parece que hay renovación de póliza, chequeá en el sistema.";
 const UNAVAILABLE_MESSAGE = "No pudimos conectar con La Perseverancia.";
 
+// De dónde salen las opciones y los links. En la app es la API real; la demo
+// pública (/demo/avisos) pone respuestas de ejemplo y nunca llama a LPS.
+export type PaymentLinksApi = {
+  fetchOptions: (policyId: string, common: ApiCommonOptions) => Promise<PaymentOptionsResult>;
+  createLink: (
+    policyId: string,
+    body: { optionKey: string; expectedTotal: number },
+    common: ApiCommonOptions
+  ) => Promise<PaymentLinkResult>;
+};
+
+const SERVER_PAYMENT_LINKS: PaymentLinksApi = { fetchOptions: fetchPaymentOptions, createLink: createPaymentLink };
+const PaymentLinksApiContext = createContext<PaymentLinksApi>(SERVER_PAYMENT_LINKS);
+export const PaymentLinksApiProvider = PaymentLinksApiContext.Provider;
+
+export function usePaymentLinksApi(): PaymentLinksApi {
+  return useContext(PaymentLinksApiContext);
+}
+
 // Opciones de pago de una póliza: solo lectura, se piden al abrir el flujo. Sin
 // reintentos automáticos ni refetch al volver a la pestaña: cada consulta pega
 // contra la página de La Perseverancia.
-export function paymentOptionsQuery(policyId: string, common: ApiCommonOptions) {
+export function paymentOptionsQuery(
+  policyId: string,
+  common: ApiCommonOptions,
+  api: PaymentLinksApi = SERVER_PAYMENT_LINKS
+) {
   return {
     queryKey: ["payment-options", common.organizationSlug ?? "", policyId] as const,
-    queryFn: () => fetchPaymentOptions(policyId, common),
+    queryFn: () => api.fetchOptions(policyId, common),
     retry: false,
     staleTime: 2 * 60_000,
     gcTime: 2 * 60_000,
@@ -80,13 +105,14 @@ export function PaymentLinkPicker({
   onFailureChange: (policyId: string, failed: boolean) => void;
 }) {
   const queryClient = useQueryClient();
-  const query = useQuery(paymentOptionsQuery(policy.id, common));
+  const api = usePaymentLinksApi();
+  const query = useQuery(paymentOptionsQuery(policy.id, common, api));
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [amountsChanged, setAmountsChanged] = useState(false);
 
   const generate = useMutation({
     mutationFn: (option: PaymentOption) =>
-      createPaymentLink(policy.id, { optionKey: option.key, expectedTotal: option.total }, common)
+      api.createLink(policy.id, { optionKey: option.key, expectedTotal: option.total }, common)
   });
 
   const options = query.data ? orderPaymentOptions(query.data.options) : [];
@@ -107,7 +133,7 @@ export function PaymentLinkPicker({
           // vuelven a buscar y se avisa antes de generar de nuevo.
           setAmountsChanged(true);
           generate.reset();
-          void queryClient.invalidateQueries({ queryKey: paymentOptionsQuery(policy.id, common).queryKey });
+          void queryClient.invalidateQueries({ queryKey: paymentOptionsQuery(policy.id, common, api).queryKey });
           return;
         }
         onFailureChange(policy.id, true);
