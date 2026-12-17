@@ -19,10 +19,10 @@ API evidence: Engram `integrations/lps-payment-link-api` (proved end-to-end 2026
 
 ## Tasks
 
-- T1 [S1-S3] Private repo `backups`, `sinipro/` folder, GitHub Action daily 03:00 UTC (00:00 ART), pg_dump schema + data, age-encrypted, RESTORE.md. Route: inline (other repo). Commit: —
+- T1 [S1-S3] Private repo `backups`, `sinipro/` folder, GitHub Action daily 03:00 UTC (00:00 ART), pg_dump schema + data, age-encrypted, RESTORE.md. Route: inline (other repo). Commit: lucass-segura/backups@main (pending user secret)
 - T2 [S5,S6,S7,S10,S11] Server module `payment-links`: LPS client, options + link routes, guards, tests. Route: inline. Commit: 40b9813 (slice of 837 lines incl. tests+doc)
-- T3 [S5,S6,S8,S9] Message builder: link line only for La Perseverancia, per-policy link filling. Route: inline. Commit: —
-- T4 [S4,S6,S7,S8,S9] UI: compact copy UX (no inline full message, animated "copiado", optional preview), payment-link picker with Gesti magnifier animation in Avisar and Copiar flows. Route: inline. Commit: —
+- T3 [S5,S6,S8,S9] Message builder: link line only for La Perseverancia, per-policy link filling. Route: inline. Commit: 4b31d8c
+- T4 [S4,S6,S7,S8,S9] UI: compact copy UX (no inline full message, animated "copiado", optional preview), payment-link picker with Gesti magnifier animation in Avisar and Copiar flows. Route: inline. Commit: 4b31d8c (+ fix 752aa22)
 
 ## Log
 
