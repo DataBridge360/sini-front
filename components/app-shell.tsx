@@ -801,6 +801,7 @@ export function AppShell() {
                 revertingNoticeId={revertNotice.isPending ? revertNotice.variables ?? null : null}
                 error={notices.error?.message ?? null}
                 noteApi={noticeNoteApi}
+                common={common}
                 onNotified={(id) => markNotified.mutate(id)}
                 onNotifiedAsync={(id) => markNotified.mutateAsync(id)}
                 onRevert={(id) => revertNotice.mutate(id)}

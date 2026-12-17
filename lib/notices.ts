@@ -2,6 +2,7 @@
 
 import type { Notice, UserRef } from "@/lib/api";
 import { formatDate, formatDateTime, getDaysUntilDue } from "@/lib/format";
+import { isPerseveranciaInsurer } from "@/lib/payment-links";
 import { matchesPolicyNumber } from "@/lib/policy-numbers";
 
 export type NoticeStatus = Notice["status"];
@@ -347,7 +348,40 @@ function firstNameOf(fullName: string | null | undefined): string {
   return fullName?.trim().split(/\s+/)[0] ?? "";
 }
 
-export function buildNoticeReminderMessage(notices: Notice[], senderFullName?: string | null): string {
+// Pólizas de La Perseverancia entre los avisos, sin repetir: son las únicas que
+// tienen link de Mercado Pago (las demás aseguradoras no lo ofrecen).
+export function perseveranciaPoliciesOf(notices: Notice[]): NonNullable<Notice["policies"]>[] {
+  const seen = new Set<string>();
+  const policies: NonNullable<Notice["policies"]>[] = [];
+  for (const notice of notices) {
+    const policy = notice.policies;
+    if (!policy?.id || seen.has(policy.id)) continue;
+    if (!isPerseveranciaInsurer(policy.insurance_companies?.name)) continue;
+    seen.add(policy.id);
+    policies.push(policy);
+  }
+  return policies;
+}
+
+// Líneas del link de Mercado Pago: ninguna si no hay pólizas de La
+// Perseverancia, una sola con el texto de siempre si hay una, y una por póliza
+// (con su nombre) si hay varias. Cada link va solo en la línea de la póliza para
+// la que se generó: nunca se cruza con otra (S10).
+function mercadoPagoLines(notices: Notice[], paymentLinks: Record<string, string>): string[] {
+  const policies = perseveranciaPoliciesOf(notices);
+  const linkOf = (policyId: string) =>
+    Object.prototype.hasOwnProperty.call(paymentLinks, policyId) ? paymentLinks[policyId] ?? "" : "";
+  if (policies.length === 1) return [`- *Link de Mercado Pago:* ${linkOf(policies[0]!.id)}`];
+  return policies.map(
+    (policy) => `- *Link de Mercado Pago (${policyPhrases(policy).bullet}):* ${linkOf(policy.id)}`
+  );
+}
+
+export function buildNoticeReminderMessage(
+  notices: Notice[],
+  senderFullName?: string | null,
+  paymentLinks: Record<string, string> = {}
+): string {
   const first = notices[0];
   if (!first) return "";
   const senderName = firstNameOf(senderFullName);
@@ -374,7 +408,7 @@ export function buildNoticeReminderMessage(notices: Notice[], senderFullName?: s
     "*💳 Métodos de pago disponibles:*",
     "",
     "- *Efectivo:* En nuestras oficinas.",
-    "- *Link de Mercado Pago:* ",
+    ...mercadoPagoLines(notices, paymentLinks),
     "",
     "*⚠️ Importante:*",
     "Le recordamos que la falta de pago en término puede ocasionar la suspensión de su cobertura.",
