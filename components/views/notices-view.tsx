@@ -48,7 +48,7 @@ import {
   RecentHandlingBanner
 } from "@/components/notices/shared";
 import { DraggableNotice, NoticeBoardDnd, NoticeDropColumn } from "@/components/notices/notice-dnd";
-import { PolicyMenu, RenewPolicyDialog } from "@/components/notices/policy-renew";
+import { PolicyNumberTools, RenewPolicyInline } from "@/components/notices/policy-renew";
 import {
   GenerateMessageButton,
   GeneratedMessagePanel,
@@ -821,32 +821,34 @@ function PolicyShowcase({
     <div className="rounded-xl border border-slate-200">
       <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
         <span className="min-w-0">
-          <span className="block truncate text-[15px] font-semibold text-slate-900">
-            {company?.name ?? "Sin compañía"}
-            {notice.policies?.policy_number ? ` · #${notice.policies.policy_number}` : ""}
-          </span>
+          <span className="block truncate text-[15px] font-semibold text-slate-900">{company?.name ?? "Sin compañía"}</span>
           <span className="block text-xs text-slate-600">{notice.policies?.branch ?? "Rama"}</span>
+          {policy?.policy_number ? (
+            <span className="sp-policy-number-line">
+              <span className="sp-policy-number">#{policy.policy_number}</span>
+              {policy.id ? (
+                <PolicyNumberTools
+                  policyNumber={policy.policy_number}
+                  isRenewing={isRenewing}
+                  onRenew={() => setIsRenewing((open) => !open)}
+                />
+              ) : null}
+            </span>
+          ) : null}
           {previousLabel ? <span className="block truncate text-[11px] text-slate-500">{previousLabel}</span> : null}
         </span>
-        <span className="flex shrink-0 items-center gap-1">
-          <span className={noticeStatusPill(notice.status)}>
-            {notice.status === "avisar" ? "Por avisar" : notice.status === "avisado" ? "Avisado" : "Pagado"}
-          </span>
-          {policy?.id && policy.policy_number ? (
-            <PolicyMenu
-              policyNumber={policy.policy_number}
-              policyLabel={`la póliza #${policy.policy_number}`}
-              onRenew={() => setIsRenewing(true)}
-            />
-          ) : null}
+        <span className={`${noticeStatusPill(notice.status)} shrink-0`}>
+          {notice.status === "avisar" ? "Por avisar" : notice.status === "avisado" ? "Avisado" : "Pagado"}
         </span>
       </div>
       {isRenewing && policy?.id ? (
-        <RenewPolicyDialog
-          currentNumber={policy.policy_number}
-          onClose={() => setIsRenewing(false)}
-          onRenew={(policyNumber) => onRenewPolicy(policy.id, policyNumber)}
-        />
+        <div className="border-b border-slate-100 px-4 py-3">
+          <RenewPolicyInline
+            currentNumber={policy.policy_number}
+            onClose={() => setIsRenewing(false)}
+            onRenew={(policyNumber) => onRenewPolicy(policy.id, policyNumber)}
+          />
+        </div>
       ) : null}
       <div className="grid grid-cols-3 gap-3 px-4 py-3 max-[520px]:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-0.5">

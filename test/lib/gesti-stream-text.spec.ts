@@ -143,9 +143,26 @@ describe("parseBlocks", () => {
     expect(parseBlocks(":::borrador\n", { complete: false })).toEqual([{ kind: "draft", body: "", complete: false }]);
   });
 
-  it("does not format markdown inside a draft", () => {
+  it("keeps a draft as plain text: no formatting and no ** to paste", () => {
     const [block] = parseBlocks(":::borrador\n- gracias **ya**\n:::");
-    expect(block).toEqual({ kind: "draft", body: "- gracias **ya**", complete: true });
+    expect(block).toEqual({ kind: "draft", body: "- gracias ya", complete: true });
+  });
+
+  it("writes a labeled DNI without dots, in the text and in a draft", () => {
+    const blocks = parseBlocks("**DNI:** 93.468.728.\n\n:::borrador\nSu D.N.I. 20.111.222 figura.\n:::");
+    expect(blocks[0]).toEqual({
+      kind: "paragraph",
+      lines: [[{ kind: "text", text: "DNI:", bold: true }, { kind: "text", text: " 93468728.", bold: false }]]
+    });
+    expect(blocks[1]).toEqual({ kind: "draft", body: "Su D.N.I. 20111222 figura.", complete: true });
+  });
+
+  it("leaves amounts with thousands dots alone", () => {
+    const [block] = parseBlocks("El documento cuesta $ 1.500.000 y la suma asegurada es 12.500.000.");
+    expect(block).toEqual({
+      kind: "paragraph",
+      lines: [[{ kind: "text", text: "El documento cuesta $ 1.500.000 y la suma asegurada es 12.500.000.", bold: false }]]
+    });
   });
 
   it("returns nothing for empty text", () => {

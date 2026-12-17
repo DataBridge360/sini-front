@@ -69,6 +69,8 @@ export type PolicyActions = {
   onCreate: (values: PolicyFormValues) => Promise<unknown>;
   onUpdate: (policyId: string, values: PolicyFormValues) => Promise<unknown>;
   onDelete: (policyId: string) => Promise<unknown>;
+  /** Renovó: guarda el número viejo y fija el nuevo. */
+  onRenewNumber: (policyId: string, policyNumber: string) => Promise<unknown>;
 };
 export type EntityView = "grid" | "list";
 

@@ -4,6 +4,8 @@
 // (`**negrita**`, encabezados `##`, viñetas, listas numeradas, bloques
 // `:::borrador` y citas `[[n]]`). La UI está en components/ui/streaming-text.tsx.
 
+import { cleanPasteText, undotLabeledDni } from "@/lib/gesti-text-clean";
+
 // ---------- Palabras ----------
 
 /**
@@ -92,7 +94,7 @@ const DRAFT_CLOSE = /^\s*:::\s*$/;
  * es texto literal.
  */
 export function parseInline(line: string, complete = true): InlineSpan[] {
-  const parts = line.split(INLINE_TOKEN);
+  const parts = undotLabeledDni(line).split(INLINE_TOKEN);
   const markers = parts.filter((part) => part === "**").length;
   const literalIndex = complete && markers % 2 === 1 ? parts.lastIndexOf("**") : -1;
 
@@ -161,7 +163,7 @@ function parseBlockRanges(text: string, complete: boolean): Array<{ block: TextB
 
     if (draft) {
       if (DRAFT_CLOSE.test(line)) {
-        open({ kind: "draft", body: draft.join("\n").trim(), complete: true }, draftStart, lineEnd);
+        open({ kind: "draft", body: cleanPasteText(draft.join("\n")).trim(), complete: true }, draftStart, lineEnd);
         draft = null;
       } else {
         draft.push(line);
@@ -234,7 +236,7 @@ function parseBlockRanges(text: string, complete: boolean): Array<{ block: TextB
     }
   }
 
-  if (draft) open({ kind: "draft", body: (draft as string[]).join("\n").trim(), complete: false }, draftStart, text.length);
+  if (draft) open({ kind: "draft", body: cleanPasteText((draft as string[]).join("\n")).trim(), complete: false }, draftStart, text.length);
   return entries;
 }
 
@@ -290,9 +292,9 @@ export function embedRevealed(
   return revealedLength >= Math.min(Math.max(0, Math.floor(position)), Math.max(0, textLength));
 }
 
-/** El texto sin marcas (para "Copiar respuesta"): sin `[[n]]`, `**` ni `##`, y con el borrador como párrafo. */
+/** El texto sin marcas (para "Copiar respuesta"): sin `[[n]]`, `**` ni `##`, con el borrador como párrafo y los DNI sin puntos. */
 export function toPlainText(text: string): string {
-  return text
+  return undotLabeledDni(text)
     .replace(/\r\n?/g, "\n")
     .split("\n")
     .filter((line) => !DRAFT_OPEN.test(line) && !DRAFT_CLOSE.test(line))

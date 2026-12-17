@@ -1,6 +1,8 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { AppSource, DocumentFormat } from "@/lib/gesti-parts";
+import { toPlainText } from "@/lib/gesti-stream-text";
+import { stripBoldMarks } from "@/lib/gesti-text-clean";
 import type { SupabaseService } from "@/server/core/supabase";
 import { MODEL_FAST, type GestiAnthropic } from "./config";
 import { DATA_TOOL_DEFINITIONS, runDataTool } from "./data-tools";
@@ -272,23 +274,61 @@ export function fallbackTitle(message: string): string {
 
 export function cleanTitle(raw: string): string | null {
   const firstLine = raw.split("\n")[0] ?? "";
-  const title = firstLine
+  const title = stripBoldMarks(firstLine)
+    .replace(/^#+\s*/, "")
+    .replace(/^(?:t[íi]tulo)\s*:\s*/i, "")
     .replace(/^["'“”«»\s]+|["'“”«»\s]+$/g, "")
     .replace(/[.。]+$/, "")
     .trim()
     .slice(0, 80);
-  return title.length > 0 ? title : null;
+  if (title.length === 0) return null;
+  // Un título no pregunta ni contesta: si el modelo respondió el mensaje
+  // ("¿Qué datos de DNI? No me pasaste nada"), queda el título provisorio.
+  if (/[?¿]/.test(title) || title.split(/\s+/).length > 10) return null;
+  return title;
 }
 
-/** Haiku titula el chat a partir del primer mensaje; null si no pudo. */
-export async function generateTitle(context: AgentContext, firstMessage: string): Promise<string | null> {
+export type TitleInput = {
+  /** El primer mensaje del usuario (puede venir vacío si solo mandó un archivo). */
+  message: string;
+  /** Lo que adjuntó: el modelo de títulos no ve los archivos, solo esto. */
+  attachments: Array<{ name: string; mime: string }>;
+  /** La respuesta de Gesti a ese mensaje: dice de qué trataba de verdad. */
+  reply: string;
+};
+
+function attachmentKind(mime: string): string {
+  if (mime.startsWith("image/")) return "imagen";
+  if (mime === "application/pdf") return "PDF";
+  if (mime.includes("spreadsheet") || mime.includes("excel") || mime === "text/csv") return "planilla";
+  if (mime.includes("word")) return "documento de Word";
+  return "archivo";
+}
+
+/** Lo que lee el modelo de títulos: mensaje, adjuntos y el comienzo de la respuesta, como datos. */
+export function titleRequestText(input: TitleInput): string {
+  const lines = [`<mensaje>${input.message.trim().slice(0, 800) || "(sin texto)"}</mensaje>`];
+  if (input.attachments.length > 0) {
+    const list = input.attachments
+      .slice(0, 5)
+      .map((file) => `${attachmentKind(file.mime)} "${file.name.slice(0, 80)}"`)
+      .join(", ");
+    lines.push(`<adjuntos>${list}</adjuntos>`);
+  }
+  const reply = toPlainText(input.reply).replace(/\s+/g, " ").trim().slice(0, 600);
+  if (reply) lines.push(`<respuesta>${reply}</respuesta>`);
+  return lines.join("\n");
+}
+
+/** Haiku titula el chat a partir del primer mensaje, sus adjuntos y la respuesta; null si no pudo. */
+export async function generateTitle(context: AgentContext, input: TitleInput): Promise<string | null> {
   const response = await context.client.messages.create(
     {
       model: MODEL_FAST,
       max_tokens: 30,
       ...HAIKU_TRIVIAL,
       system: TITLE_PROMPT,
-      messages: [{ role: "user", content: firstMessage.slice(0, 1000) }]
+      messages: [{ role: "user", content: titleRequestText(input) }]
     },
     { signal: context.signal }
   );
