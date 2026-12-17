@@ -185,6 +185,8 @@ describe("PaymentLinksService", () => {
     const result = await new PaymentLinksService(supabase, client).getOptions("org-1", POLICY.id);
     expect(calls).toContainEqual({ method: "eq", args: ["organization_id", "org-1"] });
     expect(calls).toContainEqual({ method: "eq", args: ["id", POLICY.id] });
+    // policies has no deleted_at column (only notices do): filtering on it made the real query fail.
+    expect(calls.some((call) => call.args[0] === "deleted_at")).toBe(false);
     expect(result.policyNumber).toBe("8398210");
     expect(result.defaultKey).toBe("cuotas-1");
     const searchForm = requests.find((r) => r.url.endsWith("/buscar_cuotas"))!;

@@ -99,7 +99,6 @@ export class PaymentLinksService {
       .select("id,policy_number,branch,is_active,insurance_companies!policies_insurance_company_fk(name)")
       .eq("organization_id", organizationId)
       .eq("id", policyId)
-      .is("deleted_at", null)
       .maybeSingle();
     if (error) {
       throw supabaseError(this.logger, "paymentLinks.loadPolicy", error, "No se pudo leer la póliza.");
