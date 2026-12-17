@@ -15,6 +15,7 @@ import { AVATAR_COLORS, formatDate, initials } from "@/lib/format";
 import { noticeStatusLabel, noticeStatusPill } from "@/lib/notices";
 import { previousPolicyNumbers } from "@/lib/policy-numbers";
 import type { NoticeNoteApi, PolicyActions } from "@/lib/shell-types";
+import { PolicyNumberTools, RenewPolicyInline } from "@/components/notices/policy-renew";
 import { NOTICE_COLUMNS, NoticeNotes } from "@/components/notices/shared";
 import { PolicyFormModal } from "@/components/policies/policy-form-modal";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -120,6 +121,7 @@ export function ClientDetailScreen({
                 onToggle={() => setOpenPolicyId((current) => (current === policy.id ? null : policy.id))}
                 onEdit={setEditPolicy}
                 onDelete={setDeletePolicyTarget}
+                onRenewNumber={(policyNumber) => policyActions.onRenewNumber(policy.id, policyNumber)}
               />
             ))}
           </div>
@@ -462,7 +464,8 @@ function PolicyHistoryPanel({
   open,
   onToggle,
   onEdit,
-  onDelete
+  onDelete,
+  onRenewNumber
 }: {
   policy: Policy;
   common: { token: string | undefined; organizationSlug: string };
@@ -473,7 +476,9 @@ function PolicyHistoryPanel({
   onToggle: () => void;
   onEdit: (policy: Policy) => void;
   onDelete: (policy: Policy) => void;
+  onRenewNumber: (policyNumber: string) => Promise<unknown>;
 }) {
+  const [isRenewing, setIsRenewing] = useState(false);
   const history = useQuery({
     queryKey: ["policy-notices", policy.id],
     enabled: open,
@@ -486,7 +491,21 @@ function PolicyHistoryPanel({
   const infoItems = [
     { label: "Compañía", value: policy.insurance_companies?.name ?? "-" },
     { label: "Rama", value: policy.branch },
-    { label: "N° de póliza", value: policy.policy_number || "-" },
+    {
+      label: "N° de póliza",
+      value: policy.policy_number ? (
+        <span className="sp-policy-number-line mt-0">
+          <span>{policy.policy_number}</span>
+          <PolicyNumberTools
+            policyNumber={policy.policy_number}
+            isRenewing={isRenewing}
+            onRenew={() => setIsRenewing((current) => !current)}
+          />
+        </span>
+      ) : (
+        "-"
+      )
+    },
     ...(previousPolicyNumbers(policy).length > 0
       ? [{ label: "Números anteriores", value: previousPolicyNumbers(policy).map((number) => `#${number}`).join(", ") }]
       : []),
@@ -534,10 +553,18 @@ function PolicyHistoryPanel({
                 {infoItems.map((item) => (
                   <div key={item.label} className="flex flex-col gap-0.5">
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{item.label}</span>
-                    <strong className="text-sm font-medium text-slate-800">{item.value}</strong>
+                    <div className="text-sm font-medium text-slate-800">{item.value}</div>
                   </div>
                 ))}
               </div>
+
+              {isRenewing && policy.policy_number ? (
+                <RenewPolicyInline
+                  currentNumber={policy.policy_number}
+                  onClose={() => setIsRenewing(false)}
+                  onRenew={onRenewNumber}
+                />
+              ) : null}
 
               <div className="flex flex-col gap-2">
                 <h4 className="m-0 text-xs font-bold uppercase tracking-wide text-slate-500">Historial de pagos</h4>

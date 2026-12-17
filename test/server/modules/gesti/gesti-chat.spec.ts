@@ -8,7 +8,7 @@ import { createApiHandler } from "@/server/core/router";
 import type { SupabaseService } from "@/server/core/supabase";
 import { MAX_DOCUMENT_PROMPT_CHARS } from "@/server/modules/gesti/agents";
 import { buildHistory, GestiChatService, HISTORY_MESSAGES, TURN_DEADLINE_MS, TURN_TIMEOUT_NOTE } from "@/server/modules/gesti/chat";
-import { DATA_AGENT_PROMPT, MAIN_SYSTEM_PROMPT } from "@/server/modules/gesti/prompts";
+import { DATA_AGENT_PROMPT, MAIN_SYSTEM_PROMPT, TITLE_PROMPT } from "@/server/modules/gesti/prompts";
 import { gestiRoutes } from "@/server/modules/gesti/routes";
 import { costUsd } from "@/server/modules/gesti/pricing";
 import { monthSpendUsd, UsageRecorder } from "@/server/modules/gesti/usage";
@@ -347,6 +347,14 @@ function createAnthropic(options: { streams?: Script[]; creates?: CreateReply[];
       },
       create: async (params: Record<string, any>) => {
         createCalls.push(params);
+        // El título sale después de la respuesta, en paralelo con guardarla:
+        // tiene su propia respuesta y no consume las del sub-agente de datos.
+        if (params.system === TITLE_PROMPT) {
+          return messageOf(params.model, {
+            blocks: [{ type: "text", text: options.title ?? "Consulta de seguro" }],
+            usage: { in: 50, out: 5 }
+          });
+        }
         const next = createQueue.shift();
         const script: Script = next
           ? typeof next === "function"
@@ -457,7 +465,8 @@ async function chat(
 }
 
 const lastDone = (events: GestiStreamEvent[]) => {
-  const done = events.at(-1);
+  // En un chat nuevo el título llega después de "done".
+  const done = [...events].reverse().find((event) => event.type !== "title");
   if (done?.type !== "done") throw new Error(`last event is ${done?.type}`);
   return done.message;
 };
@@ -482,9 +491,10 @@ describe("Gesti chat", () => {
 
     expect(events[0]).toMatchObject({ type: "meta", userMessage: { role: "user", content: "Hola Gesti" } });
     const types = events.map((event) => event.type);
-    expect(types.at(-1)).toBe("done");
-    expect(types).toContain("title");
-    expect(types.indexOf("title")).toBeLessThan(types.indexOf("done"));
+    // El título sale después de la respuesta (con ella como contexto): llega último.
+    expect(types).toContain("done");
+    expect(types.at(-1)).toBe("title");
+    expect(types.indexOf("done")).toBeLessThan(types.indexOf("title"));
     expect(events.filter((event) => event.type === "text").map((event) => (event as { delta: string }).delta).join("")).toBe(
       "Hola, ¿en qué te ayudo?"
     );
@@ -757,7 +767,6 @@ describe("Gesti chat", () => {
         { blocks: [{ type: "text", text: "Tenés una tarea abierta." }] }
       ],
       creates: [
-        { blocks: [{ type: "text", text: "Consulta de tareas" }] }, // título
         { blocks: [{ type: "tool_use", name: "listar_tareas", input: {} }], usage: { in: 300, out: 40 } },
         { blocks: [{ type: "text", text: "Hay 1 tarea abierta: Llamar a Ana (vencida)." }], usage: { in: 500, out: 60 } }
       ]
@@ -829,7 +838,6 @@ describe("Gesti chat", () => {
           { blocks: [{ type: "text", text: "Esa es la urgente." }] }
         ],
         creates: [
-          { blocks: [{ type: "text", text: "Tareas abiertas" }] },
           { blocks: [{ type: "tool_use", name: "listar_tareas", input: {} }] },
           { blocks: [{ type: "text", text: "Ref | Tarea\n#Rtn01-1 | Llamar a Ana" }] }
         ]
@@ -1118,7 +1126,6 @@ describe("Gesti cards, stats and round text join", () => {
         { blocks: [{ type: "text", text: "Ya está." }] }
       ],
       creates: [
-        { blocks: [{ type: "text", text: "Tarea de Agustín" }] },
         { blocks: [{ type: "tool_use", name: "listar_tareas", input: {} }] },
         { blocks: [{ type: "text", text: "Ref | Tarea\n#Rtn01-1 | Llamar a Ana" }] }
       ]
@@ -1485,7 +1492,7 @@ describe("Gesti routes", () => {
     expect(response.headers.get("content-type")).toBe("application/x-ndjson; charset=utf-8");
     const events = await readEvents(response);
     expect(events[0]!.type).toBe("meta");
-    expect(events.at(-1)!.type).toBe("done");
+    expect(events.map((event) => event.type).slice(-2)).toEqual(["done", "title"]);
   });
 
   it("rejects a chat body without a message or files, and one over 64 KB", async () => {
@@ -1638,5 +1645,22 @@ describe("UsageRecorder", () => {
     await expect(
       recorder.record("chat", "claude-sonnet-5-5", { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, webSearches: 0 })
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("Gesti titles", () => {
+  it("titles a new chat after the reply, with the attachments and the reply as context", async () => {
+    const { titleRequestText, cleanTitle } = await import("@/server/modules/gesti/agents");
+    const text = titleRequestText({
+      message: "dame los datos de este DNI",
+      attachments: [{ name: "IMG_2041.jpg", mime: "image/jpeg" }],
+      reply: "**Nombre:** Ana Pérez\n**DNI:** 93.468.728"
+    });
+    expect(text).toContain('<adjuntos>imagen "IMG_2041.jpg"</adjuntos>');
+    expect(text).toContain("<respuesta>Nombre: Ana Pérez DNI: 93468728</respuesta>");
+
+    // Si el modelo responde el mensaje en vez de titularlo, queda el título provisorio.
+    expect(cleanTitle("¿Qué datos de DNI? No me pasaste nada")).toBeNull();
+    expect(cleanTitle("**Datos del DNI de Ana Pérez**")).toBe("Datos del DNI de Ana Pérez");
   });
 });

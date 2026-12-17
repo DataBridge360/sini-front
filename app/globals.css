@@ -10150,3 +10150,153 @@ a.sp-client-field-value:hover {
     animation: none !important;
   }
 }
+
+/* Número de póliza con Copiar y Renovó a la vista (detalle del aviso y
+   pólizas del asegurado). Renovó despliega el formulario en el lugar. */
+.sp-policy-number-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.sp-policy-number-line.mt-0 {
+  margin-top: 0;
+}
+
+.sp-policy-number {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-policy-number-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sp-policy-copy {
+  display: inline-flex;
+  height: 30px;
+  width: 30px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #475569;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.sp-policy-copy:hover {
+  border-color: color-mix(in srgb, var(--org-primary) 45%, #ffffff);
+  background: color-mix(in srgb, var(--org-primary) 6%, #ffffff);
+  color: var(--org-primary);
+}
+
+.sp-policy-copy.is-copied {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.sp-renew-policy {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.sp-renew-policy:hover,
+.sp-renew-policy.is-active {
+  border-color: color-mix(in srgb, var(--org-primary) 45%, #ffffff);
+  background: color-mix(in srgb, var(--org-primary) 6%, #ffffff);
+  color: var(--org-primary);
+}
+
+.sp-policy-copy:focus-visible,
+.sp-renew-policy:focus-visible {
+  outline: 2px solid var(--org-primary);
+  outline-offset: 2px;
+}
+
+.sp-renew-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sp-renew-inline-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sp-renew-inline-field > span {
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.sp-renew-inline-field > span em {
+  font-style: normal;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.sp-renew-inline-field input {
+  height: 40px;
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 0 12px;
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.sp-renew-inline-field input:focus {
+  outline: 2px solid color-mix(in srgb, var(--org-primary) 35%, transparent);
+  border-color: var(--org-primary);
+}
+
+.sp-renew-inline-field input[aria-invalid="true"] {
+  border-color: #dc2626;
+}
+
+.sp-renew-inline-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (pointer: coarse) {
+  .sp-policy-copy {
+    height: 40px;
+    width: 40px;
+  }
+
+  .sp-renew-policy {
+    height: 40px;
+    padding: 0 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-policy-copy,
+  .sp-renew-policy {
+    transition: none;
+  }
+}
