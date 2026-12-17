@@ -9975,3 +9975,178 @@ a.sp-client-field-value:hover {
     transition: none;
   }
 }
+
+/* Generar mensaje (al lado de "Marcar avisado") y resumen del aviso */
+.sp-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sp-notice-actions-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.sp-generate-message {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid color-mix(in srgb, var(--org-primary) 35%, #ffffff);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--org-primary) 7%, #ffffff);
+  color: var(--org-primary);
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.sp-generate-message:hover {
+  background: color-mix(in srgb, var(--org-primary) 13%, #ffffff);
+  border-color: color-mix(in srgb, var(--org-primary) 55%, #ffffff);
+}
+
+.sp-generate-message:focus-visible,
+.sp-message-choice-option:focus-visible,
+.sp-panel-link:focus-visible {
+  outline: 2px solid var(--org-primary);
+  outline-offset: 2px;
+}
+
+.sp-notify-summary {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.sp-notify-summary-icon {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: #fffaeb;
+  color: #b54708;
+}
+
+.sp-notify-summary-row {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 12px;
+}
+
+.sp-panel-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  transition: color 150ms ease;
+}
+
+.sp-panel-link:hover {
+  color: #0f172a;
+}
+
+.sp-message-mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 9999px;
+  background: #eef2f6;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.sp-message-mode-chip.is-link {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.sp-message-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  animation: sp-label-in 220ms ease-out;
+}
+
+.sp-message-choice-option {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.sp-message-choice-option:hover {
+  background: #f8fafc;
+}
+
+.sp-message-choice-option.is-primary {
+  border-color: var(--org-primary);
+  background: var(--org-primary);
+  color: #ffffff;
+}
+
+.sp-message-choice-option.is-primary:hover {
+  background: color-mix(in srgb, var(--org-primary) 88%, #000000);
+}
+
+@media (max-width: 480px) {
+  .sp-notice-actions-main {
+    width: 100%;
+  }
+
+  .sp-notice-actions-main > * {
+    flex: 1 1 auto;
+  }
+
+  .sp-notify-summary-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .sp-notify-summary-row > :nth-child(2) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-message-choice {
+    animation: none !important;
+  }
+}

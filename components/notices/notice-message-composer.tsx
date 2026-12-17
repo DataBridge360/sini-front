@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueries } from "@tanstack/react-query";
-import { Check, ChevronDown, Copy } from "lucide-react";
+import { Check, ChevronDown, Copy, Link2, MessageSquareText, Unlink, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ApiCommonOptions, Notice } from "@/lib/api";
 import { buildNoticeReminderMessage, perseveranciaPoliciesOf } from "@/lib/notices";
@@ -97,19 +97,22 @@ export function MessagePreviewToggle({ message }: { message: string }) {
 export function NoticeMessageComposer({
   notices,
   senderName,
-  common
+  common,
+  withPaymentLinks = true
 }: {
   notices: Notice[];
   senderName: string;
   common: ApiCommonOptions;
+  /** false: mensaje sin link de pago, sin consultar a La Perseverancia. */
+  withPaymentLinks?: boolean;
 }) {
   const [links, setLinks] = useState<Record<string, string>>({});
   const [generateFailed, setGenerateFailed] = useState<Record<string, boolean>>({});
-  const policies = perseveranciaPoliciesOf(notices);
+  const policies = withPaymentLinks ? perseveranciaPoliciesOf(notices) : [];
   // Mismas claves que usa cada selector: TanStack Query comparte la consulta.
   const optionQueries = useQueries({ queries: policies.map((policy) => paymentOptionsQuery(policy.id, common)) });
 
-  const message = buildNoticeReminderMessage(notices, senderName, links);
+  const message = buildNoticeReminderMessage(notices, senderName, withPaymentLinks ? links : undefined);
   const lookupFailed = optionQueries.some(
     (query) => query.isError && paymentLinkErrorKind(query.error) !== "unsupported"
   );
@@ -144,6 +147,105 @@ export function NoticeMessageComposer({
         />
       </div>
       <MessagePreviewToggle message={message} />
+    </div>
+  );
+}
+
+/**
+ * Pasos del mensaje: "ask" pregunta si va con link de pago (solo La
+ * Perseverancia), después se arma con o sin link.
+ */
+export type MessageMode = "ask" | "with-link" | "without-link";
+
+/** Primer paso al tocar "Generar mensaje": preguntar solo si hay pólizas de La Perseverancia. */
+export function initialMessageMode(notices: Notice[]): MessageMode {
+  return perseveranciaPoliciesOf(notices).length > 0 ? "ask" : "without-link";
+}
+
+/** Botón "Generar mensaje", va al lado de "Marcar avisado". */
+export function GenerateMessageButton({ onClick, className = "" }: { onClick: () => void; className?: string }) {
+  return (
+    <button type="button" className={`sp-generate-message ${className}`.trim()} onClick={onClick}>
+      <MessageSquareText size={14} />
+      Generar mensaje
+    </button>
+  );
+}
+
+/**
+ * Panel del mensaje para el asegurado. Con pólizas de La Perseverancia primero
+ * pregunta si va con link de pago: "No" arma el mensaje sin link y "Sí" sigue
+ * el flujo de opciones y generación del link. Las demás aseguradoras arman el
+ * mensaje directo.
+ */
+export function GeneratedMessagePanel({
+  notices,
+  senderName,
+  common,
+  mode,
+  onModeChange,
+  onClose
+}: {
+  notices: Notice[];
+  senderName: string;
+  common: ApiCommonOptions;
+  mode: MessageMode;
+  onModeChange: (mode: MessageMode) => void;
+  onClose: () => void;
+}) {
+  const canLink = perseveranciaPoliciesOf(notices).length > 0;
+
+  return (
+    <div className="sp-composer-panel flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-center gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-600">Mensaje para el asegurado</span>
+          {mode !== "ask" && canLink ? (
+            <span className={`sp-message-mode-chip${mode === "with-link" ? " is-link" : ""}`}>
+              {mode === "with-link" ? <Link2 size={10} /> : <Unlink size={10} />}
+              {mode === "with-link" ? "con link de pago" : "sin link"}
+            </span>
+          ) : null}
+        </span>
+        <span className="flex items-center gap-3">
+          {mode !== "ask" && canLink ? (
+            <button type="button" className="sp-panel-link" onClick={() => onModeChange("ask")}>
+              Cambiar
+            </button>
+          ) : null}
+          <button type="button" className="sp-panel-link" onClick={onClose}>
+            <X size={11} />
+            Ocultar
+          </button>
+        </span>
+      </div>
+
+      {mode === "ask" ? (
+        <div className="sp-message-choice" role="group" aria-label="¿Incluir link de pago?">
+          <p className="m-0 text-[13px] font-semibold text-slate-800">¿Incluir link de pago?</p>
+          <p className="m-0 text-xs leading-relaxed text-slate-600">
+            La Perseverancia permite generar el link de Mercado Pago y sumarlo al mensaje.
+          </p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button type="button" className="sp-message-choice-option is-primary" onClick={() => onModeChange("with-link")}>
+              <Link2 size={14} />
+              Sí, con link de pago
+            </button>
+            <button type="button" className="sp-message-choice-option" onClick={() => onModeChange("without-link")}>
+              <Unlink size={14} />
+              No, sin link
+            </button>
+          </div>
+        </div>
+      ) : (
+        <NoticeMessageComposer
+          key={mode}
+          notices={notices}
+          senderName={senderName}
+          common={common}
+          withPaymentLinks={mode === "with-link"}
+        />
+      )}
     </div>
   );
 }
