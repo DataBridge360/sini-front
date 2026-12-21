@@ -232,7 +232,7 @@ async function fichaAsegurado({ nombre }: z.infer<typeof fichaAseguradoInput>, c
           "ficha_asegurado.notices",
           context.supabase.admin
             .from("policy_notices")
-            .select("id,policy_id,due_date,status")
+            .select("id,policy_id,due_date,status,archived_at")
             .eq("organization_id", context.organizationId)
             .in("policy_id", policyIds)
             .is("deleted_at", null)
@@ -249,7 +249,8 @@ async function fichaAsegurado({ nombre }: z.infer<typeof fichaAseguradoInput>, c
     list.push({
       ...noticeRef(context, notice.id, notice.policy_id, clientByPolicy.get(key)),
       vence: str(notice.due_date),
-      estado: str(notice.status)
+      estado: str(notice.status),
+      ...(notice.archived_at ? { archivado: true } : {})
     });
     noticesByPolicy.set(key, list);
   }
@@ -286,7 +287,7 @@ async function listarAvisos(input: z.infer<typeof listarAvisosInput>, context: D
   let query = context.supabase.admin
     .from("policy_notices")
     .select(
-      `id,due_date,status,policies!policy_notices_policy_fk${join}(id,client_id,policy_number,branch,vehicle_plate,clients!policies_client_fk(full_name),insurance_companies!policies_insurance_company_fk${join}(name))`,
+      `id,due_date,status,archived_at,policies!policy_notices_policy_fk${join}(id,client_id,policy_number,branch,vehicle_plate,clients!policies_client_fk(full_name),insurance_companies!policies_insurance_company_fk${join}(name))`,
       { count: "exact" }
     )
     .eq("organization_id", context.organizationId)
@@ -309,6 +310,7 @@ async function listarAvisos(input: z.infer<typeof listarAvisosInput>, context: D
       ...noticeRef(context, row.id, policy.id, policy.client_id),
       vence: str(row.due_date),
       estado: str(row.status),
+      ...(row.archived_at ? { archivado: true } : {}),
       compania: str(nested(policy, "insurance_companies").name),
       asegurado: str(nested(policy, "clients").full_name),
       poliza: str(policy.policy_number),
@@ -392,7 +394,9 @@ async function resumenCartera(_input: z.infer<typeof resumenCarteraInput>, conte
       .from("policy_notices")
       .select("id", { count: "exact", head: true })
       .eq("organization_id", organizationId)
-      .is("deleted_at", null);
+      .is("deleted_at", null)
+      // Los archivados (impagos que se sacaron del tablero) no cuentan en el resumen.
+      .is("archived_at", null);
   const unpaid = () => noticeBase().neq("status", "pagado");
 
   const [clientCount, policyRows, avisar, avisado, pagado, vencidos, proximos7, proximos30] = await Promise.all([
