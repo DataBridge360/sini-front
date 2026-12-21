@@ -44,6 +44,19 @@ export const noticesRoutes: Route[] = [
       service().revert(organization.id, uuidParam("id"), user.id, (await body(revertNoticeSchema)).from)
   }),
   route({
+    method: "PATCH",
+    path: "/notices/:id/archive",
+    access: "organization",
+    handler: ({ organization, user, uuidParam }) =>
+      service().archive(organization.id, uuidParam("id"), user.id)
+  }),
+  route({
+    method: "PATCH",
+    path: "/notices/:id/unarchive",
+    access: "organization",
+    handler: ({ organization, uuidParam }) => service().unarchive(organization.id, uuidParam("id"))
+  }),
+  route({
     method: "POST",
     path: "/notices/:id/notes",
     access: "organization",

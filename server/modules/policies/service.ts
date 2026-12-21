@@ -18,7 +18,7 @@ const POLICY_SELECT =
   "id,branch,policy_number,previous_policy_numbers,vehicle_plate,payment_interval_months,payment_method,first_payment_date,is_active,created_at,clients!policies_client_fk(id,full_name),insurance_companies!policies_insurance_company_fk(id,name)";
 
 const POLICY_NOTICE_SELECT =
-  "id,due_date,status,paid_interval_months,notified_at,payment_processed_at,created_at,policies!policy_notices_policy_fk(id,policy_number,previous_policy_numbers,branch,vehicle_plate,clients!policies_client_fk(id,full_name,phone,email,notes),insurance_companies!policies_insurance_company_fk(id,name)),notified_by:user_profiles!policy_notices_notified_by_user_id_fkey(id,full_name),payment_processed_by:user_profiles!policy_notices_payment_processed_by_user_id_fkey(id,full_name),notes:notice_notes(id,note,created_at,user_id,user:user_profiles!notice_notes_user_id_fkey(id,full_name))";
+  "id,due_date,status,paid_interval_months,notified_at,payment_processed_at,archived_at,created_at,policies!policy_notices_policy_fk(id,policy_number,previous_policy_numbers,branch,vehicle_plate,clients!policies_client_fk(id,full_name,phone,email,notes),insurance_companies!policies_insurance_company_fk(id,name)),notified_by:user_profiles!policy_notices_notified_by_user_id_fkey(id,full_name),payment_processed_by:user_profiles!policy_notices_payment_processed_by_user_id_fkey(id,full_name),archived_by:user_profiles!policy_notices_archived_by_user_id_fkey(id,full_name),notes:notice_notes(id,note,created_at,user_id,user:user_profiles!notice_notes_user_id_fkey(id,full_name))";
 
 export class PoliciesService {
   private readonly logger = new Logger(PoliciesService.name);
