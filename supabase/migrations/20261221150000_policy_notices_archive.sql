@@ -31,7 +31,7 @@ begin
   end if;
 end $$;
 
--- Archivado y "quién archivó" van juntos: o están los dos o ninguno.
+-- No puede haber "quién archivó" sin fecha de archivado.
 do $$
 begin
   if not exists (
