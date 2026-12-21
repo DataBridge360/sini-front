@@ -116,6 +116,8 @@ export function NoticesView({
   const [revertTarget, setRevertTarget] = useState<Notice | null>(null);
   // Archivar un impago siempre pasa por una confirmación.
   const [archiveTarget, setArchiveTarget] = useState<Notice | null>(null);
+  // Vista "Archivados": todos los impagos archivados, con quién y cuándo.
+  const [showArchived, setShowArchived] = useState(false);
 
   // Los modales de confirmación guardan el aviso con el que se abrieron, pero
   // deciden con la versión viva de la lista: el tiempo real sigue activo con un
@@ -248,6 +250,14 @@ export function NoticesView({
     [notices, filters]
   );
   const archivedShown = useMemo(() => filtered.filter(isNoticeArchived).length, [filtered]);
+  const archivedTotal = useMemo(() => notices.filter(isNoticeArchived).length, [notices]);
+  const archivedList = useMemo(
+    () =>
+      notices
+        .filter((notice) => isNoticeArchived(notice) && matchesNoticeFilters(notice, filters))
+        .sort((a, b) => (b.archived_at ?? "").localeCompare(a.archived_at ?? "")),
+    [notices, filters]
+  );
 
   const grouped = useMemo(
     () => ({
@@ -281,8 +291,25 @@ export function NoticesView({
         <span>
           {isLoading
             ? "Cargando..."
-            : `${filtered.length} avisos${archivedShown > 0 ? ` · ${archivedShown} archivado${archivedShown > 1 ? "s" : ""}` : ""}`}
+            : showArchived
+              ? `${archivedList.length} archivado${archivedList.length === 1 ? "" : "s"}`
+              : `${filtered.length} avisos${archivedShown > 0 ? ` · ${archivedShown} archivado${archivedShown > 1 ? "s" : ""}` : ""}`}
         </span>
+        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--org-primary)] ${
+            showArchived
+              ? "border-slate-800 bg-slate-800 text-white hover:bg-slate-700"
+              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          }`}
+          aria-pressed={showArchived}
+          onClick={() => setShowArchived((open) => !open)}
+        >
+          {showArchived ? <X size={13} /> : <Archive size={13} />}
+          {showArchived ? "Volver a avisos" : `Archivados${archivedTotal > 0 ? ` (${archivedTotal})` : ""}`}
+        </button>
+        {showArchived ? null : (
         <ViewToggle
           leftLabel="Kanban"
           rightLabel="Lista"
@@ -294,12 +321,23 @@ export function NoticesView({
             writeView("sp-notices-view", next);
           }}
         />
+        )}
+        </div>
       </div>
 
       <div className="sp-board-area">
         {error ? <ErrorState text={error} /> : null}
         {isLoading ? <LoadingState text="Cargando avisos" /> : null}
-        {!isLoading && view === "kanban" ? (
+        {!isLoading && showArchived ? (
+          <ArchivedNoticesPanel
+            notices={archivedList}
+            currentUserId={currentUserId}
+            archivingNoticeId={archivingNoticeId}
+            onUnarchive={onUnarchive}
+            onOpenDetail={openDetail}
+          />
+        ) : null}
+        {!isLoading && !showArchived && view === "kanban" ? (
           <NoticeBoardDnd
             onDrop={handleDrop}
             renderOverlay={(dragged) =>
@@ -309,6 +347,9 @@ export function NoticesView({
                   isMarkingNotified={false}
                   isPaying={false}
                   isReverting={false}
+                  isArchiving={false}
+                  onRequestArchive={noop}
+                  onUnarchive={noop}
                   currentUserId={currentUserId}
                   now={now}
                   onRequestNotify={noop}
@@ -380,6 +421,9 @@ export function NoticesView({
                           isMarkingNotified={markingNoticeId === cluster[0].id}
                           isPaying={payingNoticeId === cluster[0].id}
                           isReverting={revertingNoticeId === cluster[0].id}
+                          isArchiving={archivingNoticeId === cluster[0].id}
+                          onRequestArchive={setArchiveTarget}
+                          onUnarchive={onUnarchive}
                           currentUserId={currentUserId}
                           now={now}
                           onRequestNotify={requestNotify}
@@ -410,7 +454,7 @@ export function NoticesView({
           </div>
           </NoticeBoardDnd>
         ) : null}
-        {!isLoading && view === "list" ? (
+        {!isLoading && !showArchived && view === "list" ? (
           <div className="sp-list-panel">
             {filtered.length === 0 ? (
               <EmptyState title="No hay avisos para mostrar" text="Probá limpiar filtros o revisar otro rango de vencimientos." />
@@ -429,9 +473,12 @@ export function NoticesView({
                     isMarkingNotified={markingNoticeId === notice.id}
                     isPaying={payingNoticeId === notice.id}
                     isReverting={revertingNoticeId === notice.id}
+                    isArchiving={archivingNoticeId === notice.id}
                     onRequestNotify={requestNotify}
                     onRequestRevert={setRevertTarget}
                     onRequestPay={setPayNoticeTarget}
+                    onRequestArchive={setArchiveTarget}
+                    onUnarchive={onUnarchive}
                     onOpenDetail={openDetail}
                   />
                 ))}
@@ -556,7 +603,7 @@ function archiveConfirmMessage(notice: Notice | null) {
   const name = notice?.policies?.clients?.full_name ?? "este asegurado";
   const policy = notice?.policies?.policy_number ? ` (póliza #${notice.policies.policy_number})` : "";
   const due = notice ? `, que venció el ${formatDate(notice.due_date)}` : "";
-  return `¿Archivar el aviso de ${name}${policy}${due}? Sale del tablero y del dashboard. Lo vas a poder encontrar con el buscador y desarchivar cuando quieras.`;
+  return `¿Archivar el aviso de ${name}${policy}${due}? Sale del tablero y del dashboard. Lo vas a ver en Archivados o con el buscador, y lo podés desarchivar cuando quieras.`;
 }
 
 // Marca de un aviso archivado: solo se ve cuando se lo encontró con el buscador.
@@ -987,23 +1034,13 @@ function PolicyShowcase({
           <FileText size={12} />
           Ver póliza
         </button>
-        {canArchiveNotice(notice) || archived ? (
-          <button
-            type="button"
-            className="inline-flex w-fit items-center gap-1 rounded text-xs font-semibold text-slate-600 transition-colors hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--org-primary)] disabled:cursor-not-allowed disabled:opacity-60"
-            onClick={() => (archived ? onUnarchive(notice.id) : onRequestArchive(notice))}
-            disabled={isArchiving}
-          >
-            {isArchiving ? (
-              <Loader2 size={12} className="animate-spin" />
-            ) : archived ? (
-              <ArchiveRestore size={12} />
-            ) : (
-              <Archive size={12} />
-            )}
-            {archived ? "Desarchivar" : "Archivar por impago"}
-          </button>
-        ) : null}
+        <ArchiveAction
+          notice={notice}
+          size="modal"
+          isArchiving={isArchiving}
+          onRequestArchive={onRequestArchive}
+          onUnarchive={onUnarchive}
+        />
         {/* Notas internas editables: la tarjeta del tablero quedó minimalista,
             así que el alta/baja de notas vive acá en el detalle. */}
         <NoticeNotes notice={notice} noteApi={noteApi} />
@@ -1115,17 +1152,23 @@ function NoticeCard({
   isMarkingNotified,
   isPaying,
   isReverting,
+  isArchiving,
   currentUserId,
   now,
   onRequestNotify,
   onRequestRevert,
   onRequestPay,
+  onRequestArchive,
+  onUnarchive,
   onOpenDetail
 }: {
   notice: Notice;
   isMarkingNotified: boolean;
   isPaying: boolean;
   isReverting: boolean;
+  isArchiving: boolean;
+  onRequestArchive: (notice: Notice) => void;
+  onUnarchive: (id: string) => void;
   currentUserId: string | null;
   now: number;
   onRequestNotify: (notice: Notice) => void;
@@ -1174,6 +1217,13 @@ function NoticeCard({
         onRequestNotify={onRequestNotify}
         onRequestRevert={onRequestRevert}
         onRequestPay={onRequestPay}
+      />
+      <ArchiveAction
+        notice={notice}
+        size="card"
+        isArchiving={isArchiving}
+        onRequestArchive={onRequestArchive}
+        onUnarchive={onUnarchive}
       />
     </article>
   );
@@ -1318,9 +1368,12 @@ function NoticeListRow({
   isMarkingNotified,
   isPaying,
   isReverting,
+  isArchiving,
   onRequestNotify,
   onRequestRevert,
   onRequestPay,
+  onRequestArchive,
+  onUnarchive,
   onOpenDetail,
   compact
 }: {
@@ -1328,6 +1381,9 @@ function NoticeListRow({
   isMarkingNotified: boolean;
   isPaying: boolean;
   isReverting: boolean;
+  isArchiving: boolean;
+  onRequestArchive: (notice: Notice) => void;
+  onUnarchive: (id: string) => void;
   onRequestNotify: (notice: Notice) => void;
   onRequestRevert: (notice: Notice) => void;
   onRequestPay: (notice: Notice) => void;
@@ -1380,6 +1436,15 @@ function NoticeListRow({
           onRequestRevert={onRequestRevert}
           onRequestPay={onRequestPay}
           inline
+          extra={
+            <ArchiveAction
+              notice={notice}
+              size="row"
+              isArchiving={isArchiving}
+              onRequestArchive={onRequestArchive}
+              onUnarchive={onUnarchive}
+            />
+          }
         />
       ) : null}
     </div>
@@ -1468,8 +1533,9 @@ function NoticeActionButtons({
 
 function NoticeActions({
   inline,
+  extra,
   ...props
-}: NoticeActionHandlers & { notice: Notice; inline?: boolean }) {
+}: NoticeActionHandlers & { notice: Notice; inline?: boolean; extra?: React.ReactNode }) {
   const wrap = `mt-2.5 flex gap-1.5 ${inline ? "mt-0" : ""}`;
   // La tarjeta entera abre el detalle: el contenedor corta la propagación.
   const stop = (event: React.MouseEvent) => event.stopPropagation();
@@ -1477,6 +1543,142 @@ function NoticeActions({
   return (
     <div className={wrap} onClick={stop}>
       <NoticeActionButtons {...props} size={inline ? "row" : "card"} />
+      {extra}
+    </div>
+  );
+}
+
+// Archivar por impago a la vista: en la tarjeta y en la lista aparece en los
+// impagos ya vencidos (los que llevan tiempo sin pagarse); en el detalle, en
+// cualquier impago. Un archivado encontrado con el buscador ofrece Desarchivar.
+function ArchiveAction({
+  notice,
+  size,
+  isArchiving,
+  onRequestArchive,
+  onUnarchive
+}: {
+  notice: Notice;
+  size: "card" | "row" | "modal";
+  isArchiving: boolean;
+  onRequestArchive: (notice: Notice) => void;
+  onUnarchive: (id: string) => void;
+}) {
+  const archived = isNoticeArchived(notice);
+  const offer = archived || (canArchiveNotice(notice) && (size === "modal" || getDaysUntilDue(notice.due_date) < 0));
+  if (!offer) return null;
+
+  const sizeClass =
+    size === "modal"
+      ? "min-h-11 w-full text-[13px]"
+      : size === "row"
+        ? "min-h-8 px-2 text-[11px]"
+        : "mt-1.5 min-h-9 w-full text-[12.5px]";
+  const iconSize = size === "modal" ? 15 : 13;
+  const Icon = isArchiving ? Loader2 : archived ? ArchiveRestore : Archive;
+
+  return (
+    <button
+      type="button"
+      className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-dashed border-slate-300 bg-white font-semibold text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--org-primary)] disabled:cursor-not-allowed disabled:opacity-60 ${sizeClass}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (archived) onUnarchive(notice.id);
+        else onRequestArchive(notice);
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
+      disabled={isArchiving}
+      aria-label={
+        archived
+          ? `Desarchivar el aviso de ${notice.policies?.clients?.full_name ?? "este asegurado"}`
+          : `Archivar por impago el aviso de ${notice.policies?.clients?.full_name ?? "este asegurado"}`
+      }
+    >
+      <Icon size={iconSize} className={isArchiving ? "animate-spin" : undefined} />
+      {archived ? "Desarchivar" : size === "row" ? "Archivar" : "Archivar por impago"}
+    </button>
+  );
+}
+
+// Vista "Archivados": todos los impagos archivados, el último archivado arriba.
+function ArchivedNoticesPanel({
+  notices,
+  currentUserId,
+  archivingNoticeId,
+  onUnarchive,
+  onOpenDetail
+}: {
+  notices: Notice[];
+  currentUserId: string | null;
+  archivingNoticeId: string | null;
+  onUnarchive: (id: string) => void;
+  onOpenDetail: (notice: Notice) => void;
+}) {
+  if (notices.length === 0) {
+    return (
+      <div className="sp-list-panel">
+        <EmptyState
+          title="No hay avisos archivados"
+          text="Los impagos que archives desde el tablero o el detalle del aviso van a aparecer acá."
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="sp-list-panel">
+      <div className="sp-list-header notice">
+        <span>Cliente y póliza</span>
+        <span>Vencimiento</span>
+        <span>Archivado</span>
+        <span>Acciones</span>
+      </div>
+      {notices.map((notice) => {
+        const client = notice.policies?.clients;
+        const company = notice.policies?.insurance_companies;
+        const by = notice.archived_by;
+        const who = by ? (by.id === currentUserId ? "vos" : by.full_name) : null;
+        return (
+          <div key={notice.id} className="sp-list-row notice">
+            <i style={{ backgroundColor: NOTICE_COLUMNS.find((column) => column.key === notice.status)?.dot }} />
+            <div className="sp-list-main">
+              <div
+                className="cursor-pointer"
+                role="button"
+                tabIndex={0}
+                onClick={() => onOpenDetail(notice)}
+                onKeyDown={(event) => openOnKey(event, () => onOpenDetail(notice))}
+              >
+                <strong>{client?.full_name ?? "Sin cliente"}</strong>
+                <span>
+                  {company?.name ?? "Sin compañía"}
+                  {notice.policies?.policy_number ? ` · #${notice.policies.policy_number}` : ""}
+                  {notice.policies?.vehicle_plate ? ` · ${notice.policies.vehicle_plate}` : ""}
+                </span>
+              </div>
+            </div>
+            <span className="grid justify-items-start gap-0.5">
+              <span className={noticeStatusPill(notice.status)}>
+                {notice.status === "avisar" ? "Por avisar" : notice.status === "avisado" ? "Avisado" : "Pagado"}
+              </span>
+              <em className="text-[11px] not-italic text-slate-600">{formatDate(notice.due_date)}</em>
+            </span>
+            <span className="grid justify-items-start gap-0.5 text-[12px] text-slate-700">
+              <span>{notice.archived_at ? formatDateTime(notice.archived_at) : "Sin fecha"}</span>
+              {who ? <em className="text-[11px] not-italic text-slate-600">por {who}</em> : null}
+            </span>
+            <span className="flex">
+              <ArchiveAction
+                notice={notice}
+                size="row"
+                isArchiving={archivingNoticeId === notice.id}
+                onRequestArchive={noop}
+                onUnarchive={onUnarchive}
+              />
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
