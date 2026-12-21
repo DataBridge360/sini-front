@@ -85,8 +85,30 @@ export function isNoticeInWindow(notice: Notice) {
   return true;
 }
 
+export function isNoticeArchived(notice: Pick<Notice, "archived_at">) {
+  return Boolean(notice.archived_at);
+}
+
+// Un aviso archivado (impago que se sacó del tablero) no aparece en el tablero ni
+// en la lista, salvo que se lo busque: con texto en el buscador vuelve a verse,
+// marcado como archivado. El resto sigue la ventana de siempre.
+export function isNoticeOnBoard(notice: Notice, filters: Pick<NoticeFilters, "search">) {
+  if (isNoticeArchived(notice)) return filters.search.trim() !== "";
+  return isNoticeInWindow(notice);
+}
+
+// Solo se archiva lo impago: un aviso pagado ya no es impago.
+export function canArchiveNotice(notice: Notice) {
+  return !isNoticeArchived(notice) && notice.status !== "pagado";
+}
+
+// Avisos que cuentan para el dashboard y el contador del menú: sin archivados.
+export function activeNotices(notices: Notice[]): Notice[] {
+  return notices.some(isNoticeArchived) ? notices.filter((notice) => !isNoticeArchived(notice)) : notices;
+}
+
 export function matchesNoticeFilters(notice: Notice, filters: NoticeFilters) {
-  const term = filters.search.toLowerCase();
+  const term = filters.search.trim().toLowerCase();
   const client = notice.policies?.clients;
   const policy = notice.policies;
   const company = policy?.insurance_companies;
@@ -105,7 +127,9 @@ export function matchesNoticeFilters(notice: Notice, filters: NoticeFilters) {
 
 
 export function countUrgentNotices(notices: Notice[]) {
-  return notices.filter((notice) => notice.status !== "pagado" && getDaysUntilDue(notice.due_date) <= 7).length;
+  return notices.filter(
+    (notice) => !isNoticeArchived(notice) && notice.status !== "pagado" && getDaysUntilDue(notice.due_date) <= 7
+  ).length;
 }
 
 

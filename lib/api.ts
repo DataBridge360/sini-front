@@ -142,6 +142,9 @@ export type Notice = {
   payment_processed_at: string | null;
   notified_by: UserRef | null;
   payment_processed_by: UserRef | null;
+  /** Archivado = impago que se sacó del tablero; sigue apareciendo al buscarlo. */
+  archived_at?: string | null;
+  archived_by?: UserRef | null;
   notes: NoticeNote[];
   policies?: {
     id: string;

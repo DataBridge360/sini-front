@@ -103,6 +103,8 @@ describe("noticesRoutes table", () => {
       ["PATCH", "/notices/:id/notified", "organization", DEFAULT], // @Patch(":id/notified")
       ["PATCH", "/notices/:id/pay", "organization", DEFAULT], // @Patch(":id/pay")
       ["PATCH", "/notices/:id/revert", "organization", DEFAULT], // @Patch(":id/revert")
+      ["PATCH", "/notices/:id/archive", "organization", DEFAULT],
+      ["PATCH", "/notices/:id/unarchive", "organization", DEFAULT],
       ["POST", "/notices/:id/notes", "organization", DEFAULT], // @Post(":id/notes")
       ["DELETE", "/notices/:id/notes/:noteId", "organization", DEFAULT] // @Delete(":id/notes/:noteId")
     ]);
@@ -171,6 +173,78 @@ describe("notices handlers", () => {
     ]);
   });
 
+  it("pay clears the archive of that notice only, scoped to the organization", async () => {
+    results.push({ data: { id: NOTICE_ID } });
+    rpcResults.push({ data: [{ id: "paid" }] });
+    const response = await setup()(json("PATCH", `/notices/${NOTICE_ID}/pay`, {}));
+
+    expect(response.status).toBe(200);
+    expect(calls).toContainEqual({ method: "update", args: [{ archived_at: null, archived_by_user_id: null }] });
+    expect(calls).toContainEqual({ method: "not", args: ["archived_at", "is", null] });
+  });
+
+  it("archive stamps who and when on an unpaid notice and returns the full row", async () => {
+    results.push(
+      { data: { id: NOTICE_ID, status: "avisado", archived_at: null } },
+      { data: { id: NOTICE_ID, status: "avisado", archived_at: "2026-12-21T14:00:00.000Z" } }
+    );
+    const response = await setup()(json("PATCH", `/notices/${NOTICE_ID}/archive`, {}));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).archived_at).toBe("2026-12-21T14:00:00.000Z");
+    const update = calls.find((entry) => entry.method === "update");
+    expect(update?.args[0]).toMatchObject({ archived_by_user_id: "user-1" });
+    expect(typeof (update?.args[0] as { archived_at?: unknown }).archived_at).toBe("string");
+    expect(calls).toContainEqual({ method: "eq", args: ["organization_id", "org-1"] });
+    expect(calls).toContainEqual({ method: "is", args: ["archived_at", null] });
+    expect(calls).toContainEqual({ method: "neq", args: ["status", "pagado"] });
+  });
+
+  it("archive returns an already archived notice untouched (no second update)", async () => {
+    const archived = { id: NOTICE_ID, status: "avisar", archived_at: "2026-12-01T10:00:00.000Z" };
+    results.push({ data: archived });
+    const response = await setup()(json("PATCH", `/notices/${NOTICE_ID}/archive`, {}));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(archived);
+    expect(calls.some((entry) => entry.method === "update")).toBe(false);
+  });
+
+  it("archive rejects a paid notice with a readable message", async () => {
+    results.push({ data: { id: NOTICE_ID, status: "pagado", archived_at: null } });
+    const response = await setup()(json("PATCH", `/notices/${NOTICE_ID}/archive`, {}));
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).message).toBe("Un aviso pagado no se puede archivar.");
+    expect(calls.some((entry) => entry.method === "update")).toBe(false);
+  });
+
+  it("archive answers 404 for a notice outside the organization", async () => {
+    results.push({ data: null });
+    const response = await setup()(json("PATCH", `/notices/${NOTICE_ID}/archive`, {}));
+    expect(response.status).toBe(404);
+    expect((await response.json()).message).toBe("Notice not found");
+  });
+
+  it("unarchive clears both columns and returns the notice", async () => {
+    results.push(
+      { data: { id: NOTICE_ID, status: "avisado", archived_at: "2026-12-01T10:00:00.000Z" } },
+      { data: { id: NOTICE_ID, status: "avisado", archived_at: null } }
+    );
+    const response = await setup()(json("PATCH", `/notices/${NOTICE_ID}/unarchive`, {}));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).archived_at).toBeNull();
+    expect(calls).toContainEqual({ method: "update", args: [{ archived_at: null, archived_by_user_id: null }] });
+  });
+
+  it("unarchive on a notice that is not archived changes nothing", async () => {
+    results.push({ data: { id: NOTICE_ID, status: "avisar", archived_at: null } });
+    const response = await setup()(json("PATCH", `/notices/${NOTICE_ID}/unarchive`, {}));
+    expect(response.status).toBe(200);
+    expect(calls.some((entry) => entry.method === "update")).toBe(false);
+  });
+
   it("POST notes answers 201 and validates the note", async () => {
     results.push({ data: { id: NOTICE_ID } }, { data: { id: "note-1" } });
     const created = await setup()(json("POST", `/notices/${NOTICE_ID}/notes`, { note: "  hola  " }));
@@ -197,6 +271,8 @@ describe("notices handlers", () => {
     ["PATCH", "/notices/not-a-uuid/notified"],
     ["PATCH", "/notices/not-a-uuid/pay"],
     ["PATCH", "/notices/not-a-uuid/revert"],
+    ["PATCH", "/notices/not-a-uuid/archive"],
+    ["PATCH", "/notices/not-a-uuid/unarchive"],
     ["POST", "/notices/not-a-uuid/notes"],
     ["DELETE", "/notices/not-a-uuid/notes/" + NOTE_ID],
     ["DELETE", `/notices/${NOTICE_ID}/notes/not-a-uuid`]

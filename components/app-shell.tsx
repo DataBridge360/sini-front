@@ -45,7 +45,7 @@ import { normalizeHexColor, organizationThemeStyle } from "@/lib/colors";
 import { emptyToNull, roleLabel } from "@/lib/format";
 import { recordDestination } from "@/lib/gesti-chart-format";
 import type { ChartLink } from "@/lib/gesti-parts";
-import { countUrgentNotices } from "@/lib/notices";
+import { activeNotices, countUrgentNotices } from "@/lib/notices";
 import {
   type NoticeNoteApi,
   type PolicyActions,
@@ -514,6 +514,32 @@ export function AppShell() {
     onError: (error, noticeId) => resyncNotice(noticeId, error)
   });
 
+  // Archivar / desarchivar devuelven el aviso completo: se parchea la caché con
+  // eso (el resto de las sesiones lo recibe por el canal).
+  const archiveNotice = useMutation({
+    mutationFn: (noticeId: string) =>
+      apiRequest<Notice>(`/notices/${noticeId}/archive`, { ...common, method: "PATCH", body: {} }),
+    onSuccess: (data, noticeId) => {
+      notify("Aviso archivado. Lo encontrás con el buscador.");
+      void queryClient.invalidateQueries({ queryKey: ["policy-notices"] });
+      if (data?.id === noticeId) patchNotice(noticeId, () => data);
+      return refetchNoticesIfOffline();
+    },
+    onError: (error, noticeId) => resyncNotice(noticeId, error)
+  });
+
+  const unarchiveNotice = useMutation({
+    mutationFn: (noticeId: string) =>
+      apiRequest<Notice>(`/notices/${noticeId}/unarchive`, { ...common, method: "PATCH", body: {} }),
+    onSuccess: (data, noticeId) => {
+      notify("Aviso desarchivado. Volvió al tablero.");
+      void queryClient.invalidateQueries({ queryKey: ["policy-notices"] });
+      if (data?.id === noticeId) patchNotice(noticeId, () => data);
+      return refetchNoticesIfOffline();
+    },
+    onError: (error, noticeId) => resyncNotice(noticeId, error)
+  });
+
   const addNoticeNote = useMutation({
     mutationFn: ({ noticeId, note }: { noticeId: string; note: string }) =>
       apiRequest<NoticeNote>(`/notices/${noticeId}/notes`, { ...common, method: "POST", body: { note } }),
@@ -693,6 +719,8 @@ export function AppShell() {
   }
 
   const allNotices = notices.data ?? NO_NOTICES;
+  // Los archivados solo se ven en Avisos (al buscarlos): el dashboard no los cuenta.
+  const boardNotices = activeNotices(allNotices);
   const allClients = clients.data ?? NO_CLIENTS;
   const allCompanies = companies.data ?? NO_COMPANIES;
   const allPolicies = policies.data ?? NO_POLICIES;
@@ -778,7 +806,7 @@ export function AppShell() {
                 common={common}
                 currentUserId={auth.user.id}
                 canModerate={canManageOrganization}
-                notices={allNotices}
+                notices={boardNotices}
                 clients={allClients}
                 companies={allCompanies}
                 isLoading={notices.isLoading}
@@ -800,12 +828,21 @@ export function AppShell() {
                 markingNoticeId={markNotified.isPending ? markNotified.variables ?? null : null}
                 payingNoticeId={payNotice.isPending ? payNotice.variables?.noticeId ?? null : null}
                 revertingNoticeId={revertNotice.isPending ? revertNotice.variables ?? null : null}
+                archivingNoticeId={
+                  archiveNotice.isPending
+                    ? archiveNotice.variables ?? null
+                    : unarchiveNotice.isPending
+                      ? unarchiveNotice.variables ?? null
+                      : null
+                }
                 error={notices.error?.message ?? null}
                 noteApi={noticeNoteApi}
                 common={common}
                 onNotified={(id) => markNotified.mutate(id)}
                 onNotifiedAsync={(id) => markNotified.mutateAsync(id)}
                 onRevert={(id) => revertNotice.mutate(id)}
+                onArchive={(id) => archiveNotice.mutate(id)}
+                onUnarchive={(id) => unarchiveNotice.mutate(id)}
                 onPay={(noticeId, months) => payNotice.mutateAsync({ noticeId, months })}
                 onRenewPolicy={(policyId, policyNumber) => renewPolicyNumber.mutateAsync({ policyId, policyNumber })}
                 onViewPolicy={(notice) => {

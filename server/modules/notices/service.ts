@@ -1,5 +1,5 @@
 import "server-only";
-import { NotFoundException } from "@/server/core/http-errors";
+import { BadRequestException, NotFoundException } from "@/server/core/http-errors";
 import { Logger } from "@/server/core/logger";
 import type { SupabaseService } from "@/server/core/supabase";
 import { supabaseError } from "@/server/core/supabase-error";
@@ -13,7 +13,7 @@ import type {
 type NoticeCursor = { due_date: string; id: string };
 
 const NOTICE_SELECT =
-  "id,due_date,status,paid_interval_months,notified_at,payment_processed_at,created_at,policies!policy_notices_policy_fk(id,policy_number,previous_policy_numbers,branch,vehicle_plate,clients!policies_client_fk(id,full_name,phone,email,notes),insurance_companies!policies_insurance_company_fk(id,name)),notified_by:user_profiles!policy_notices_notified_by_user_id_fkey(id,full_name),payment_processed_by:user_profiles!policy_notices_payment_processed_by_user_id_fkey(id,full_name),notes:notice_notes(id,note,created_at,user_id,user:user_profiles!notice_notes_user_id_fkey(id,full_name))";
+  "id,due_date,status,paid_interval_months,notified_at,payment_processed_at,archived_at,created_at,policies!policy_notices_policy_fk(id,policy_number,previous_policy_numbers,branch,vehicle_plate,clients!policies_client_fk(id,full_name,phone,email,notes),insurance_companies!policies_insurance_company_fk(id,name)),notified_by:user_profiles!policy_notices_notified_by_user_id_fkey(id,full_name),payment_processed_by:user_profiles!policy_notices_payment_processed_by_user_id_fkey(id,full_name),archived_by:user_profiles!policy_notices_archived_by_user_id_fkey(id,full_name),notes:notice_notes(id,note,created_at,user_id,user:user_profiles!notice_notes_user_id_fkey(id,full_name))";
 
 export class NoticesService {
   private readonly logger = new Logger(NoticesService.name);
@@ -99,6 +99,19 @@ export class NoticesService {
       throw supabaseError(this.logger, "notices.pay", error, "No se pudo registrar el pago del aviso.");
     }
 
+    // Un archivado que se termina pagando (se lo encontró con el buscador) deja
+    // de ser impago: vuelve al tablero. El pago ya quedó registrado, así que si
+    // esto falla solo se anota y el aviso sigue archivado.
+    const { error: unarchiveError } = await this.supabase.admin
+      .from("policy_notices")
+      .update({ archived_at: null, archived_by_user_id: null })
+      .eq("organization_id", organizationId)
+      .eq("id", noticeId)
+      .not("archived_at", "is", null);
+    if (unarchiveError) {
+      this.logger.warn(`notices.pay: no se pudo desarchivar el aviso ${noticeId} después del pago`);
+    }
+
     return Array.isArray(data) ? data[0] : data;
   }
 
@@ -151,6 +164,57 @@ export class NoticesService {
     return data;
   }
 
+  // Archivar saca del tablero un aviso impago que lleva mucho sin pagarse; sigue
+  // apareciendo en el buscador. Un aviso pagado no se archiva (ya no es impago).
+  // Si otra persona ya lo archivó se devuelve tal cual, sin pisar quién lo hizo.
+  async archive(organizationId: string, noticeId: string, userId: string) {
+    const current = await this.findOne(organizationId, noticeId, "notices.archive");
+    if (current.archived_at) {
+      return current;
+    }
+    if (current.status === "pagado") {
+      throw new BadRequestException("Un aviso pagado no se puede archivar.");
+    }
+
+    const { data, error } = await this.supabase.admin
+      .from("policy_notices")
+      .update({ archived_at: new Date().toISOString(), archived_by_user_id: userId })
+      .eq("organization_id", organizationId)
+      .eq("id", noticeId)
+      .is("deleted_at", null)
+      .is("archived_at", null)
+      .neq("status", "pagado")
+      .select(NOTICE_SELECT)
+      .maybeSingle();
+
+    if (error) {
+      throw supabaseError(this.logger, "notices.archive", error, "No se pudo archivar el aviso.");
+    }
+    // Cambió entre la lectura y el update (otra persona lo archivó o lo cobró).
+    return data ?? (await this.findOne(organizationId, noticeId, "notices.archive"));
+  }
+
+  async unarchive(organizationId: string, noticeId: string) {
+    const current = await this.findOne(organizationId, noticeId, "notices.unarchive");
+    if (!current.archived_at) {
+      return current;
+    }
+
+    const { data, error } = await this.supabase.admin
+      .from("policy_notices")
+      .update({ archived_at: null, archived_by_user_id: null })
+      .eq("organization_id", organizationId)
+      .eq("id", noticeId)
+      .is("deleted_at", null)
+      .select(NOTICE_SELECT)
+      .maybeSingle();
+
+    if (error) {
+      throw supabaseError(this.logger, "notices.unarchive", error, "No se pudo desarchivar el aviso.");
+    }
+    return data ?? (await this.findOne(organizationId, noticeId, "notices.unarchive"));
+  }
+
   async addNote(
     organizationId: string,
     noticeId: string,
@@ -198,6 +262,24 @@ export class NoticesService {
     }
 
     return { ok: true };
+  }
+
+  private async findOne(organizationId: string, noticeId: string, scope: string) {
+    const { data, error } = await this.supabase.admin
+      .from("policy_notices")
+      .select(NOTICE_SELECT)
+      .eq("organization_id", organizationId)
+      .eq("id", noticeId)
+      .is("deleted_at", null)
+      .maybeSingle();
+
+    if (error) {
+      throw supabaseError(this.logger, scope, error);
+    }
+    if (!data) {
+      throw new NotFoundException("Notice not found");
+    }
+    return data as { status?: string; archived_at?: string | null } & Record<string, unknown>;
   }
 
   private async ensureNoticeInOrganization(organizationId: string, noticeId: string) {
