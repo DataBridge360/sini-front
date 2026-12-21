@@ -72,6 +72,28 @@ describe("NoticesView con archivados", () => {
     expect(html).toContain("Juan Pérez");
     expect(html).not.toContain("María Gómez");
     expect(html).toContain("1 avisos");
-    expect(html).not.toContain("Archivado");
+    expect(html).not.toContain(">Archivado<");
+  });
+
+  it("muestra el acceso a Archivados con la cantidad", () => {
+    const html = render([
+      notice("1", "Juan Pérez"),
+      notice("2", "María Gómez", { archived_at: "2026-12-20T10:00:00.000Z" })
+    ]);
+    expect(html).toContain("Archivados (1)");
+  });
+
+  it("ofrece Archivar por impago en la tarjeta de un impago vencido", () => {
+    const html = render([notice("1", "Juan Pérez", { due_date: "2026-01-10" })]);
+    expect(html).toContain("Archivar por impago");
+  });
+
+  it("no ofrece archivar en la tarjeta de un aviso que todavía no venció ni en uno pagado", () => {
+    const future = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+    const html = render([
+      notice("1", "Juan Pérez", { due_date: future }),
+      notice("2", "María Gómez", { status: "pagado", due_date: future })
+    ]);
+    expect(html).not.toContain("Archivar por impago");
   });
 });

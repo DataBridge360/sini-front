@@ -520,7 +520,7 @@ export function AppShell() {
     mutationFn: (noticeId: string) =>
       apiRequest<Notice>(`/notices/${noticeId}/archive`, { ...common, method: "PATCH", body: {} }),
     onSuccess: (data, noticeId) => {
-      notify("Aviso archivado. Lo encontrás con el buscador.");
+      notify("Aviso archivado. Lo ves en Archivados o con el buscador.");
       void queryClient.invalidateQueries({ queryKey: ["policy-notices"] });
       if (data?.id === noticeId) patchNotice(noticeId, () => data);
       return refetchNoticesIfOffline();
