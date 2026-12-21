@@ -3,6 +3,7 @@
 import {
   Archive,
   ArchiveRestore,
+  ArrowLeft,
   Bell,
   Check,
   CheckCircle,
@@ -288,41 +289,51 @@ export function NoticesView({
       />
 
       <div className="sp-board-toolbar">
-        <span>
-          {isLoading
-            ? "Cargando..."
-            : showArchived
-              ? `${archivedList.length} archivado${archivedList.length === 1 ? "" : "s"}`
-              : `${filtered.length} avisos${archivedShown > 0 ? ` · ${archivedShown} archivado${archivedShown > 1 ? "s" : ""}` : ""}`}
-        </span>
-        <div className="flex items-center gap-2">
-        <button
-          type="button"
-          className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--org-primary)] ${
-            showArchived
-              ? "border-slate-800 bg-slate-800 text-white hover:bg-slate-700"
-              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-          }`}
-          aria-pressed={showArchived}
-          onClick={() => setShowArchived((open) => !open)}
-        >
-          {showArchived ? <X size={13} /> : <Archive size={13} />}
-          {showArchived ? "Volver a avisos" : `Archivados${archivedTotal > 0 ? ` (${archivedTotal})` : ""}`}
-        </button>
-        {showArchived ? null : (
-        <ViewToggle
-          leftLabel="Kanban"
-          rightLabel="Lista"
-          value={view}
-          leftValue="kanban"
-          rightValue="list"
-          onChange={(next) => {
-            setView(next);
-            writeView("sp-notices-view", next);
-          }}
-        />
+        {showArchived ? (
+          <div className="flex items-center gap-3">
+            {/* Mismo estilo que "Volver a asegurados" en el detalle del asegurado */}
+            <button
+              type="button"
+              onClick={() => setShowArchived(false)}
+              className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-[color:var(--org-primary)] transition-colors hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--org-primary)]"
+            >
+              <ArrowLeft size={16} />
+              Volver a avisos
+            </button>
+            <span className="text-xs font-medium text-slate-500">
+              {isLoading ? "Cargando..." : `${archivedList.length} archivado${archivedList.length === 1 ? "" : "s"}`}
+            </span>
+          </div>
+        ) : (
+          <>
+            <span>
+              {isLoading
+                ? "Cargando..."
+                : `${filtered.length} avisos${archivedShown > 0 ? ` · ${archivedShown} archivado${archivedShown > 1 ? "s" : ""}` : ""}`}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--org-primary)]"
+                onClick={() => setShowArchived(true)}
+              >
+                <Archive size={13} />
+                {`Archivados${archivedTotal > 0 ? ` (${archivedTotal})` : ""}`}
+              </button>
+              <ViewToggle
+                leftLabel="Kanban"
+                rightLabel="Lista"
+                value={view}
+                leftValue="kanban"
+                rightValue="list"
+                onChange={(next) => {
+                  setView(next);
+                  writeView("sp-notices-view", next);
+                }}
+              />
+            </div>
+          </>
         )}
-        </div>
       </div>
 
       <div className="sp-board-area">
